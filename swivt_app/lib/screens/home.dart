@@ -1,0 +1,1160 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+
+import '../data/fake_data.dart';
+import '../data/models.dart';
+import '../data/store.dart';
+import '../theme/theme.dart';
+import '../utils/format.dart';
+import '../widgets/art.dart';
+import '../widgets/ui.dart';
+import 'addresses.dart';
+import 'cart.dart';
+import 'home_feed.dart';
+import 'inbox.dart';
+import 'order_screen.dart';
+import 'restaurant.dart';
+import 'shell.dart';
+
+enum _Sort { nearest, rating, fastest }
+
+/// What the filters sheet decides.
+class _Filters {
+  const _Filters({
+    this.sort = _Sort.nearest,
+    this.openNow = false,
+    this.freeDelivery = false,
+  });
+  final _Sort sort;
+  final bool openNow;
+  final bool freeDelivery;
+  int get count =>
+      (sort != _Sort.nearest ? 1 : 0) +
+      (openNow ? 1 : 0) +
+      (freeDelivery ? 1 : 0);
+  _Filters copy({_Sort? sort, bool? openNow, bool? freeDelivery}) => _Filters(
+    sort: sort ?? this.sort,
+    openNow: openNow ?? this.openNow,
+    freeDelivery: freeDelivery ?? this.freeDelivery,
+  );
+}
+
+/// Home, laid out like evens' Discover: a header that frosts once you scroll,
+/// a hero line, an inline search pill with filters, categories, then every
+/// restaurant. Tap one to see what it offers.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  String? _category;
+  String _query = '';
+  _Filters _filters = const _Filters();
+  bool _scrolled = false;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _unfocus() => FocusManager.instance.primaryFocus?.unfocus();
+
+  /// Restaurants that match the category, the filters and the query. A query
+  /// matches the name, the cuisine or any dish on the menu; [dishFor] keeps
+  /// the matching dish so the card can say why it's there.
+  List<Restaurant> _results(_Filters f, [Map<String, MenuItem>? dishFor]) {
+    final q = _query.trim().toLowerCase();
+    final list = restaurants.where((r) {
+      if (_category != null && !r.categoryIds.contains(_category)) return false;
+      if (f.openNow && !r.open) return false;
+      if (f.freeDelivery && r.deliveryFee != 0) return false;
+      if (q.isEmpty) return true;
+      if (r.name.toLowerCase().contains(q) ||
+          r.cuisine.toLowerCase().contains(q)) {
+        return true;
+      }
+      final dish = menu.where(
+        (m) => m.restaurantId == r.id && m.name.toLowerCase().contains(q),
+      );
+      if (dish.isEmpty) return false;
+      dishFor?[r.id] = dish.first;
+      return true;
+    }).toList();
+    list.sort((x, y) {
+      if (x.open != y.open) return x.open ? -1 : 1;
+      return switch (f.sort) {
+        _Sort.nearest => x.distanceKm.compareTo(y.distanceKm),
+        _Sort.rating => y.rating.compareTo(x.rating),
+        _Sort.fastest => x.etaMin.compareTo(y.etaMin),
+      };
+    });
+    return list;
+  }
+
+  String _greeting() {
+    final h = DateTime.now().hour;
+    return h < 12
+        ? 'Good morning'
+        : (h < 17 ? 'Good afternoon' : 'Good evening');
+  }
+
+  Future<void> _openFilters() async {
+    _unfocus();
+    final f = await showModalBottomSheet<_Filters>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      builder: (_) =>
+          _FiltersSheet(initial: _filters, countFor: (f) => _results(f).length),
+    );
+    if (f != null) setState(() => _filters = f);
+  }
+
+  Future<void> _allCategories() async {
+    _unfocus();
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      builder: (_) => _CategoriesSheet(active: _category),
+    );
+    if (id != null) setState(() => _category = id.isEmpty ? null : id);
+  }
+
+  void _clearAll() => setState(() {
+    _search.clear();
+    _query = '';
+    _filters = const _Filters();
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.store;
+    final a = s.address;
+    final top = MediaQuery.paddingOf(context).top;
+    final hour = DateTime.now().hour;
+    final meal = hour < 11 ? 'Breakfast' : (hour < 16 ? 'Lunch' : 'Dinner');
+    final dishFor = <String, MenuItem>{};
+    final list = _results(_filters, dishFor);
+    final searching = _query.trim().isNotEmpty;
+    final first = s.signedIn ? s.name.split(' ').first : 'there';
+    final filtered = _filters.count > 0;
+    final browsing = !searching && !filtered && _category == null;
+
+    return Stack(
+      children: [
+        // Metrics notifications too: when a filter shortens the list, the
+        // offset snaps back to 0 without a scroll event.
+        NotificationListener<Notification>(
+          onNotification: (n) {
+            final m = switch (n) {
+              ScrollNotification(:final metrics, :final depth)
+                  when depth == 0 =>
+                metrics,
+              ScrollMetricsNotification(:final metrics, :final depth)
+                  when depth == 0 =>
+                metrics,
+              _ => null,
+            };
+            if (m == null || m.axis != Axis.vertical) return false;
+            final on = m.pixels > 4;
+            if (on != _scrolled) setState(() => _scrolled = on);
+            if (n is ScrollStartNotification && n.dragDetails != null) {
+              _unfocus();
+            }
+            return false;
+          },
+          child: ListView(
+            padding: EdgeInsets.only(
+              top: top + 66,
+              bottom: shellBottomInset(context),
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sw.pad, 10, Sw.pad, 0),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: '$meal near\n'),
+                      TextSpan(
+                        text: a?.area ?? 'Lilongwe',
+                        style: TextStyle(color: Sw.accentInk),
+                      ),
+                    ],
+                  ),
+                  style: T.display.copyWith(
+                    fontSize: 34,
+                    letterSpacing: -1.4,
+                    height: 1.04,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    _unfocus();
+                    showAddressPicker(context);
+                  },
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: Sw.accentInk,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          a == null
+                              ? 'Add a delivery address'
+                              : 'Delivering to ${a.label.toLowerCase()} · ${a.line}',
+                          style: T.small.copyWith(fontWeight: FontWeight.w500),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 18,
+                        color: Sw.text3,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Search pill, with the filters button inside it.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sw.pad, 20, Sw.pad, 0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Sw.surface1,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Sw.line),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 6, 6, 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.search_rounded, size: 18, color: Sw.text3),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _search,
+                          onChanged: (v) => setState(() => _query = v),
+                          textInputAction: TextInputAction.search,
+                          style: T.body.copyWith(
+                            color: Sw.text,
+                            fontSize: 14.5,
+                          ),
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            hintText: 'Nsima, chambo, pizza…',
+                            hintStyle: T.body.copyWith(
+                              color: Sw.text3,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_query.isNotEmpty)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() {
+                            _search.clear();
+                            _query = '';
+                          }),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: Sw.text3,
+                            ),
+                          ),
+                        ),
+                      Semantics(
+                        button: true,
+                        label: 'Filters',
+                        child: PressScale(
+                          scale: 0.9,
+                          child: GestureDetector(
+                            onTap: _openFilters,
+                            child: AnimatedContainer(
+                              duration: Sw.fast,
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: filtered ? Sw.accent : Sw.surface2,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: filtered
+                                      ? Colors.transparent
+                                      : Sw.line,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.tune_rounded,
+                                size: 18,
+                                color: filtered ? Sw.onAccent : Sw.text,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (filtered) ...[
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad + 4),
+                  child: Row(
+                    children: [
+                      Icon(Icons.tune_rounded, size: 12, color: Sw.accentInk),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${_filters.count} ${_filters.count == 1 ? 'filter' : 'filters'} on',
+                        style: T.meta.copyWith(
+                          color: Sw.accentInk,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: () =>
+                            setState(() => _filters = const _Filters()),
+                        child: Text('· Clear', style: T.meta),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              for (final o in s.activeOrders.take(2)) ...[
+                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: ActiveOrderCard(o),
+                ),
+              ],
+              if (!searching) ...[
+                const SizedBox(height: 20),
+                const PromoCarousel(),
+              ],
+              // Categories: label with "All categories" on one line.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sw.pad, 24, 12, 6),
+                child: Row(
+                  children: [
+                    Text(
+                      'CATEGORIES',
+                      style: T.caps.copyWith(letterSpacing: 1.2),
+                    ),
+                    const Spacer(),
+                    PressScale(
+                      scale: 0.95,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _allCategories,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Text(
+                                'All categories',
+                                style: T.small.copyWith(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Sw.text,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: Sw.text2,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                child: Row(
+                  spacing: 7,
+                  children: [
+                    SwChip(
+                      'All',
+                      icon: Icons.restaurant_rounded,
+                      selected: _category == null,
+                      onTap: () => setState(() => _category = null),
+                    ),
+                    for (final c in categories)
+                      SwChip(
+                        c.name,
+                        icon: c.icon,
+                        selected: _category == c.id,
+                        onTap: () => setState(() => _category = c.id),
+                      ),
+                  ],
+                ),
+              ),
+              if (browsing) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Sw.pad, 28, Sw.pad, 14),
+                  child: Text('POPULAR RIGHT NOW', style: T.caps),
+                ),
+                const QuickPicks(),
+              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sw.pad, 28, Sw.pad, 0),
+                child: Row(
+                  children: [
+                    Text(
+                      (searching
+                              ? 'Results'
+                              : _category == null
+                              ? 'All restaurants'
+                              : categoryById(_category!).name)
+                          .toUpperCase(),
+                      style: T.caps,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${list.length}',
+                      style: T.caps.copyWith(color: Sw.text4),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (list.isEmpty)
+                EmptyState(
+                  icon: Icons.search_off_rounded,
+                  title: searching
+                      ? 'Nothing matches "${_query.trim()}"'
+                      : 'No restaurants here yet',
+                  body: searching
+                      ? 'Try a dish, a restaurant or a cuisine'
+                      : 'Try another category or clear the filters',
+                  action: searching || filtered
+                      ? SwButton(
+                          searching ? 'Clear search' : 'Clear filters',
+                          icon: Icons.close_rounded,
+                          kind: BtnKind.secondary,
+                          compact: true,
+                          expand: false,
+                          onPressed: _clearAll,
+                        )
+                      : null,
+                ),
+              RestaurantGrid(
+                list,
+                dishFor: dishFor,
+                keyPrefix: '${_category}_${_filters.sort}_',
+              ),
+            ],
+          ),
+        ),
+        // Frosted header: clear at rest, a surface once content passes under.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(
+                sigmaX: _scrolled ? 18 : 0,
+                sigmaY: _scrolled ? 18 : 0,
+              ),
+              child: AnimatedContainer(
+                duration: Sw.fast,
+                curve: Curves.easeOut,
+                decoration: BoxDecoration(
+                  color: Sw.bg.withValues(alpha: _scrolled ? 0.6 : 0),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: _scrolled ? Sw.line : Colors.transparent,
+                      width: 0.6,
+                    ),
+                  ),
+                ),
+                padding: EdgeInsets.fromLTRB(Sw.pad, top + 10, Sw.pad, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${_greeting()}, ',
+                              style: TextStyle(color: Sw.text2),
+                            ),
+                            TextSpan(text: first),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.label.copyWith(
+                          fontSize: 16,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                    RoundIcon(
+                      Icons.notifications_none_rounded,
+                      tooltip: 'Notifications',
+                      dot: s.unread > 0,
+                      onTap: () {
+                        _unfocus();
+                        go(context, const NotificationsScreen());
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    Semantics(
+                      button: true,
+                      label: 'Account',
+                      child: PressScale(
+                        scale: 0.92,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            _unfocus();
+                            ShellScreen.of(context)?.goTab(3);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Sw.accent, width: 1.5),
+                            ),
+                            child: s.signedIn
+                                ? Initials(s.name, size: 36)
+                                : Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: Sw.surface2,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 18,
+                                      color: Sw.text2,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The evens filters sheet: Reset · Filters header, uppercase sections, and
+/// a "Show N restaurants" button that counts live.
+class _FiltersSheet extends StatefulWidget {
+  const _FiltersSheet({required this.initial, required this.countFor});
+  final _Filters initial;
+  final int Function(_Filters) countFor;
+  @override
+  State<_FiltersSheet> createState() => _FiltersSheetState();
+}
+
+class _FiltersSheetState extends State<_FiltersSheet> {
+  late _Filters f = widget.initial;
+
+  Widget _section(String label, Widget child) => Padding(
+    padding: const EdgeInsets.only(top: 22),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label.toUpperCase(), style: T.caps.copyWith(fontSize: 11.5)),
+        const SizedBox(height: 12),
+        child,
+      ],
+    ),
+  );
+
+  Widget _toggle(
+    IconData icon,
+    String title,
+    String sub,
+    bool v,
+    ValueChanged<bool> on,
+  ) => GestureDetector(
+    onTap: () => on(!v),
+    behavior: HitTestBehavior.opaque,
+    child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: Sw.surface2,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: Sw.text),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: T.label.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(sub, style: T.meta.copyWith(fontSize: 11.5)),
+              ],
+            ),
+          ),
+          Switch(value: v, onChanged: on),
+        ],
+      ),
+    ),
+  );
+
+  Widget _sortChip(_Sort v, String label) {
+    final on = f.sort == v;
+    return GestureDetector(
+      onTap: () => setState(() => f = f.copy(sort: v)),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        decoration: BoxDecoration(
+          color: on ? Sw.text : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: on ? Colors.transparent : Sw.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (on) ...[
+              Icon(Icons.check_rounded, size: 12, color: Sw.bg),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: T.small.copyWith(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: on ? Sw.bg : Sw.text2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.countFor(f);
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: BoxDecoration(
+          color: Sw.surface1,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.4),
+              blurRadius: 60,
+              offset: const Offset(0, -20),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 10, 0, 4),
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Sw.text4,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: Sw.line)),
+              ),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => setState(() => f = const _Filters()),
+                    child: Text(
+                      'Reset',
+                      style: T.small.copyWith(fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    'Filters',
+                    style: T.label.copyWith(
+                      fontSize: 15.5,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const Spacer(),
+                  const SizedBox(width: 36),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _section(
+                    'Sort by',
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: [
+                        _sortChip(_Sort.nearest, 'Nearest'),
+                        _sortChip(_Sort.rating, 'Top rated'),
+                        _sortChip(_Sort.fastest, 'Fastest'),
+                      ],
+                    ),
+                  ),
+                  _section(
+                    'Show',
+                    Column(
+                      children: [
+                        _toggle(
+                          Icons.schedule_rounded,
+                          'Open now',
+                          'Hide kitchens that are closed',
+                          f.openNow,
+                          (v) => setState(() => f = f.copy(openNow: v)),
+                        ),
+                        const SizedBox(height: 8),
+                        _toggle(
+                          Icons.delivery_dining_outlined,
+                          'Free delivery',
+                          'Only places that deliver for free',
+                          f.freeDelivery,
+                          (v) => setState(() => f = f.copy(freeDelivery: v)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  SwButton(
+                    n == 0
+                        ? 'No restaurants match'
+                        : 'Show $n ${n == 1 ? 'restaurant' : 'restaurants'}',
+                    icon: Icons.arrow_forward_rounded,
+                    iconAfter: true,
+                    onPressed: n == 0 ? null : () => Navigator.pop(context, f),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Every category in a grid, as evens' categories sheet. Pops the picked id;
+/// an empty id means All.
+class _CategoriesSheet extends StatelessWidget {
+  const _CategoriesSheet({required this.active});
+  final String? active;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final items = [
+      (id: '', name: 'All', icon: Icons.restaurant_rounded),
+      for (final c in categories) (id: c.id, name: c.name, icon: c.icon),
+    ];
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: mq.size.height - mq.padding.top - 24,
+      ),
+      decoration: BoxDecoration(
+        color: Sw.surface1,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + mq.padding.bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Sw.surface3,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text('Browse by category', style: T.heading.copyWith(fontSize: 18)),
+            const SizedBox(height: 4),
+            Text(
+              'Tap one to filter restaurants',
+              style: T.small.tint(Sw.text3),
+            ),
+            const SizedBox(height: 20),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 1.15,
+              ),
+              itemCount: items.length,
+              itemBuilder: (_, i) {
+                final c = items[i];
+                final on = (active ?? '') == c.id;
+                return PressScale(
+                  scale: 0.95,
+                  child: GestureDetector(
+                    onTap: () => Navigator.pop(context, c.id),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      decoration: BoxDecoration(
+                        color: on ? Sw.accent : Sw.surface2,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: on ? Colors.transparent : Sw.line,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            c.icon,
+                            size: 26,
+                            color: on ? Sw.onAccent : Sw.text2,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            c.name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: T.meta.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: on ? Sw.onAccent : Sw.text2,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () => Navigator.pop(context),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                decoration: BoxDecoration(
+                  color: Sw.surface2,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Sw.line),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: Sw.text2,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Show less',
+                      style: T.small.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ActiveOrderCard extends StatelessWidget {
+  const ActiveOrderCard(this.o, {super.key});
+  final Order o;
+
+  @override
+  Widget build(BuildContext context) {
+    return ShineCard(
+      onTap: () => go(context, OrderScreen(orderId: o.id)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(o.restaurant.name, style: T.small)),
+              Text(
+                o.isDelivery ? 'Arrives ${clock(o.etaAt)}' : 'Pickup',
+                style: T.small.fig,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(o.headline, style: T.heading),
+          const SizedBox(height: 14),
+          RouteMark(progress: o.progress, width: double.infinity, thickness: 3),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text(o.id, style: T.meta.fig),
+              const Spacer(),
+              Text('Track order', style: T.small.tint(Sw.text)),
+              Icon(Icons.chevron_right_rounded, size: 18, color: Sw.text3),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One restaurant: its photo, name, rating and what delivery costs.
+/// The whole card opens the restaurant's menu.
+class RestaurantCard extends StatelessWidget {
+  const RestaurantCard(this.r, {super.key, this.compact = false, this.dish});
+  final Restaurant r;
+  final bool compact;
+
+  /// When a search matched a dish, the card names it and opens on it.
+  final MenuItem? dish;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.store;
+    final fav = s.isFavourite(r.id);
+    final fee = r.deliveryFee == 0
+        ? 'Free delivery'
+        : '${mk(r.deliveryFee)} delivery';
+    return PressScale(
+      child: Material(
+        color: Sw.surface1,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Sw.rCard),
+          side: BorderSide(color: Sw.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () =>
+              go(context, RestaurantScreen(restaurant: r, openItem: dish)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  PlateArt(
+                    kind: r.kind,
+                    seed: r.seed,
+                    height: compact ? 120 : 172,
+                    dim: !r.open,
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: RoundIcon(
+                      fav
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 36,
+                      onImage: true,
+                      tooltip: fav
+                          ? 'Remove from favourites'
+                          : 'Save to favourites',
+                      color: fav ? Sw.accent : Colors.white,
+                      onTap: () => context.act.toggleFavourite(r.id),
+                    ),
+                  ),
+                  if (!r.open)
+                    Positioned(
+                      left: 12,
+                      bottom: 12,
+                      child: _ImageTag('Closed · opens ${r.opens}'),
+                    )
+                  else ...[
+                    if (r.isNew)
+                      const Positioned(
+                        left: 12,
+                        top: 12,
+                        child: _ImageTag('New'),
+                      ),
+                    Positioned(left: 12, bottom: 12, child: _ImageTag(r.eta)),
+                  ],
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  r.name,
+                                  style: compact ? T.label : T.heading,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (r.verified) ...[
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.verified_rounded,
+                                  size: 16,
+                                  color: Sw.accentInk,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        RatingTag(
+                          r.rating,
+                          count: compact ? null : r.reviewCount,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${r.cuisine} · ${r.area} · $fee',
+                      style: T.small.fig,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (dish != null) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.search_rounded,
+                            size: 13,
+                            color: Sw.accentInk,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              'Serves ${dish!.name} · ${mk(dish!.price)}',
+                              style: T.small.fig.copyWith(
+                                color: Sw.text,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImageTag extends StatelessWidget {
+  const _ImageTag(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.6),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      text,
+      style: T.meta.copyWith(fontWeight: FontWeight.w500, color: Colors.white),
+    ),
+  );
+}
+
+/// Puts a past order back in the cart, asking first if the cart has items.
+Future<void> reorderFlow(BuildContext context, Order o) async {
+  final s = context.act;
+  if (s.cart.isNotEmpty) {
+    final ok = await confirmAction(
+      context,
+      title: 'Replace your cart?',
+      body:
+          'Your cart has dishes from ${s.cartRestaurant!.name}. Reordering clears them.',
+      confirmLabel: 'Replace cart',
+    );
+    if (!ok || !context.mounted) return;
+  }
+  s.reorder(o);
+  final missing = o.lines.where((l) => !l.item.available).length;
+  if (missing > 0) {
+    toast(context, '$missing dish is sold out today and was left out');
+  }
+  go(context, const CartScreen());
+}

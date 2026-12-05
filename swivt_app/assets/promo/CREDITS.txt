@@ -1,0 +1,2 @@
+feast.jpg  <-  from the SWIVT Figma Make prototype (public/assets/swivt-feast.png), resized to 1200px.
+              Likely AI-generated in Figma Make. Confirm the licence before release.

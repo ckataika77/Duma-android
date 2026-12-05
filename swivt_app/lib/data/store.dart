@@ -1,0 +1,950 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../utils/format.dart';
+import 'fake_data.dart';
+import 'models.dart';
+import 'vault.dart';
+
+enum AddResult { added, otherRestaurant }
+
+class PlaceResult {
+  const PlaceResult({this.order, this.error});
+  final Order? order;
+  final String? error;
+}
+
+/// The single source of app state. Every rule a backend would enforce
+/// (cart, coupons, payment, order lifecycle, refunds) is enforced here, and
+/// a one-second ticker moves orders through their real stages.
+class AppStore extends ChangeNotifier {
+  AppStore() {
+    _seed();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  late final Timer _ticker;
+  final _rnd = Random(48);
+  final _timers = <Timer>[];
+
+  // ───────────────────────── Session
+  String language = 'English';
+  bool onboarded = false;
+  bool signedIn = false;
+  bool guest = false;
+  String name = 'Thoko Banda';
+  String phone = '+265 99 123 4567';
+  String email = 'thoko.banda@gmail.com';
+  DateTime? birthday;
+  final notifyPrefs = <String, bool>{
+    'Offers and deals': true,
+    'SMS updates': false,
+    'Email receipts': true,
+  };
+
+  /// Loads the saved session from the [Vault]. Call once before the app runs.
+  /// Light, dark, or follow the phone. Not tied to the account.
+  ThemeMode themeMode = ThemeMode.system;
+
+  void setThemeMode(ThemeMode mode) {
+    themeMode = mode;
+    _saveSession();
+    notifyListeners();
+  }
+
+  Future<void> restore() async {
+    final v = await Vault.readAll();
+    themeMode =
+        ThemeMode.values.asNameMap()[v[Vault.theme]] ?? ThemeMode.system;
+    onboarded = v[Vault.onboarded] == 'true';
+    signedIn = v[Vault.signedIn] == 'true';
+    guest = v[Vault.guest] == 'true';
+    phone = v[Vault.phone] ?? phone;
+    name = v[Vault.name] ?? name;
+    email = v[Vault.email] ?? email;
+    language = v[Vault.language] ?? language;
+  }
+
+  void _saveSession() => Vault.writeAll({
+    Vault.theme: themeMode.name,
+    Vault.onboarded: '$onboarded',
+    Vault.signedIn: '$signedIn',
+    Vault.guest: '$guest',
+    Vault.phone: phone,
+    Vault.name: name,
+    Vault.email: email,
+    Vault.language: language,
+  });
+
+  void setLanguage(String value) {
+    language = value;
+    _saveSession();
+    notifyListeners();
+  }
+
+  void finishOnboarding() {
+    onboarded = true;
+    _saveSession();
+    notifyListeners();
+  }
+
+  void signIn(String phoneNumber) {
+    signedIn = true;
+    guest = false;
+    phone = phoneNumber;
+    _saveSession();
+    notifyListeners();
+  }
+
+  void signInWithGoogle() {
+    signedIn = true;
+    guest = false;
+    _saveSession();
+    notifyListeners();
+  }
+
+  void continueAsGuest() {
+    guest = true;
+    _saveSession();
+    notifyListeners();
+  }
+
+  void signOut() {
+    signedIn = false;
+    guest = false;
+    clearCart(notify: false);
+    _saveSession();
+    notifyListeners();
+  }
+
+  void updateProfile({
+    required String name,
+    required String email,
+    DateTime? birthday,
+  }) {
+    this.name = name;
+    this.email = email;
+    this.birthday = birthday;
+    _saveSession();
+    notifyListeners();
+  }
+
+  void setPref(String key, bool value) {
+    notifyPrefs[key] = value;
+    notifyListeners();
+  }
+
+  // ───────────────────────── Addresses
+  final addresses = <Address>[...seedAddresses];
+  String? selectedAddressId = 'home';
+
+  Address? get address {
+    for (final a in addresses) {
+      if (a.id == selectedAddressId) return a;
+    }
+    return null;
+  }
+
+  void selectAddress(String id) {
+    selectedAddressId = id;
+    notifyListeners();
+  }
+
+  void saveAddress(Address a) {
+    final i = addresses.indexWhere((x) => x.id == a.id);
+    if (i >= 0) {
+      addresses[i] = a;
+    } else {
+      addresses.add(a);
+    }
+    selectedAddressId = a.id;
+    notifyListeners();
+  }
+
+  void deleteAddress(String id) {
+    addresses.removeWhere((a) => a.id == id);
+    if (selectedAddressId == id) {
+      selectedAddressId = addresses.isEmpty ? null : addresses.first.id;
+    }
+    notifyListeners();
+  }
+
+  // ───────────────────────── Saved payment methods
+  late final payMethods = <SavedPay>[
+    SavedPay(id: 'p1', method: PayMethod.airtel, number: phone),
+    const SavedPay(id: 'p2', method: PayMethod.card, number: '4021'),
+  ];
+  String? preferredPayId = 'p1';
+
+  SavedPay? get preferredPay =>
+      payMethods.where((p) => p.id == preferredPayId).firstOrNull;
+
+  /// Saves a mobile money number. Returns an error message, or null.
+  String? addMobileMoney(PayMethod method, String number) {
+    if (payMethods.any((p) => p.method == method && p.number == number)) {
+      return '$number is already saved for ${method.label}';
+    }
+    final p = SavedPay(
+      id: 'p${DateTime.now().millisecondsSinceEpoch}',
+      method: method,
+      number: number,
+    );
+    payMethods.add(p);
+    preferredPayId ??= p.id;
+    notifyListeners();
+    return null;
+  }
+
+  void setPreferredPay(String id) {
+    preferredPayId = id;
+    notifyListeners();
+  }
+
+  void removePayMethod(String id) {
+    payMethods.removeWhere((p) => p.id == id);
+    if (preferredPayId == id) preferredPayId = payMethods.firstOrNull?.id;
+    notifyListeners();
+  }
+
+  // ───────────────────────── Favourites and search
+  final favourites = <String>{'r1', 'r8'};
+  bool isFavourite(String id) => favourites.contains(id);
+  void toggleFavourite(String id) {
+    favourites.contains(id) ? favourites.remove(id) : favourites.add(id);
+    notifyListeners();
+  }
+
+  final recentSearches = <String>['nsima', 'chambo', 'pizza'];
+  void addRecent(String q) {
+    final v = q.trim().toLowerCase();
+    if (v.isEmpty) return;
+    recentSearches
+      ..remove(v)
+      ..insert(0, v);
+    if (recentSearches.length > 6) recentSearches.removeLast();
+    notifyListeners();
+  }
+
+  // ───────────────────────── Cart
+  static const freeDeliveryFrom = 30000;
+  static const serviceFee = 300;
+
+  Restaurant? cartRestaurant;
+  final cart = <CartLine>[];
+  Coupon? coupon;
+  bool cutlery = false;
+  String kitchenNote = '';
+  final coupons = buildCoupons();
+
+  int get cartCount => cart.fold(0, (a, l) => a + l.qty);
+  int get subtotal => cart.fold(0, (a, l) => a + l.total);
+  int qtyOf(String itemId) =>
+      cart.where((l) => l.item.id == itemId).fold(0, (a, l) => a + l.qty);
+
+  int deliveryFee(Fulfilment m) {
+    final r = cartRestaurant;
+    if (r == null || m == Fulfilment.pickup) return 0;
+    if (subtotal >= freeDeliveryFrom) return 0;
+    return r.deliveryFee;
+  }
+
+  int discount(Fulfilment m) {
+    final c = coupon;
+    if (c == null || c.expired || subtotal < c.minSpend) return 0;
+    return switch (c.type) {
+      CouponType.percent => min(
+        (subtotal * c.value / 100).round(),
+        c.maxDiscount ?? 1 << 30,
+      ),
+      CouponType.flat => min(c.value, subtotal),
+      CouponType.freeDelivery => deliveryFee(m),
+    };
+  }
+
+  int fee(Fulfilment m) => cart.isEmpty ? 0 : serviceFee;
+  int total(Fulfilment m) => subtotal + deliveryFee(m) + fee(m) - discount(m);
+
+  AddResult addToCart(CartLine line, {bool replace = false}) {
+    final r = restaurantById(line.item.restaurantId);
+    if (cart.isNotEmpty && cartRestaurant?.id != r.id) {
+      if (!replace) return AddResult.otherRestaurant;
+      clearCart(notify: false);
+    }
+    cartRestaurant = r;
+    final existing = cart.where((l) => l.key == line.key);
+    if (existing.isNotEmpty) {
+      existing.first.qty += line.qty;
+    } else {
+      cart.add(line);
+    }
+    notifyListeners();
+    return AddResult.added;
+  }
+
+  void setQty(CartLine line, int qty) {
+    if (qty <= 0) {
+      cart.remove(line);
+    } else {
+      line.qty = qty;
+    }
+    if (cart.isEmpty) clearCart(notify: false);
+    notifyListeners();
+  }
+
+  void clearCart({bool notify = true}) {
+    cart.clear();
+    cartRestaurant = null;
+    coupon = null;
+    cutlery = false;
+    kitchenNote = '';
+    if (notify) notifyListeners();
+  }
+
+  void setCutlery(bool v) {
+    cutlery = v;
+    notifyListeners();
+  }
+
+  /// Returns an error message, or null when the code was applied.
+  String? applyCoupon(String raw) {
+    final code = raw.trim().toUpperCase();
+    if (code.isEmpty) return 'Enter a code';
+    final match = coupons.where((c) => c.code == code);
+    if (match.isEmpty) {
+      return 'We couldn\'t find that code. Check the spelling and try again';
+    }
+    final c = match.first;
+    if (c.expired) return 'This code ended on ${dayMonth(c.expires)}';
+    if (subtotal < c.minSpend) {
+      return 'Spend ${mk(c.minSpend)} or more to use this code. Add ${mk(c.minSpend - subtotal)} more';
+    }
+    coupon = c;
+    notifyListeners();
+    return null;
+  }
+
+  void removeCoupon() {
+    coupon = null;
+    notifyListeners();
+  }
+
+  /// Puts a past order's dishes back in the cart, replacing what is there.
+  void reorder(Order o) {
+    clearCart(notify: false);
+    cartRestaurant = o.restaurant;
+    cart.addAll(o.lines.where((l) => l.item.available).map((l) => l.copy()));
+    if (cart.isEmpty) cartRestaurant = null;
+    notifyListeners();
+  }
+
+  // ───────────────────────── Wallet and points
+  int wallet = 12500;
+  final walletTx = <WalletTx>[];
+  int points = 340;
+  final pointsTx = <WalletTx>[];
+  final referralCode = 'THOKO-7K2';
+
+  void topUp(int amount, PayMethod via) {
+    wallet += amount;
+    walletTx.insert(0, WalletTx('Top up', via.label, amount, DateTime.now()));
+    _notify(
+      'Wallet topped up',
+      '${mk(amount)} added from ${via.label}',
+      Icons.account_balance_wallet_outlined,
+    );
+    notifyListeners();
+  }
+
+  String? redeemPoints() {
+    if (points < 500) return 'You need 500 points. You have $points';
+    points -= 500;
+    wallet += 2500;
+    pointsTx.insert(
+      0,
+      WalletTx('Redeemed', 'MK 2,500 wallet credit', -500, DateTime.now()),
+    );
+    walletTx.insert(
+      0,
+      WalletTx('Points redeemed', '500 points', 2500, DateTime.now()),
+    );
+    notifyListeners();
+    return null;
+  }
+
+  // ───────────────────────── Orders
+  final orders = <Order>[];
+
+  List<Order> get activeOrders => orders.where((o) => o.status.active).toList();
+  List<Order> get pastOrders => orders.where((o) => !o.status.active).toList();
+  Order orderById(String id) => orders.firstWhere((o) => o.id == id);
+
+  PlaceResult placeOrder({
+    required Fulfilment mode,
+    required PayMethod pay,
+    DateTime? scheduledFor,
+    String repeat = 'Once',
+    bool useWallet = false,
+    String riderNote = '',
+  }) {
+    final r = cartRestaurant;
+    if (r == null || cart.isEmpty) {
+      return const PlaceResult(error: 'Your cart is empty');
+    }
+    if (!signedIn) {
+      return const PlaceResult(error: 'Sign in to place your order');
+    }
+    if (subtotal < r.minOrder) {
+      return PlaceResult(
+        error: 'The minimum order at ${r.name} is ${mk(r.minOrder)}',
+      );
+    }
+    if (mode == Fulfilment.delivery && address == null) {
+      return const PlaceResult(error: 'Add a delivery address first');
+    }
+    if (!r.open && scheduledFor == null) {
+      return PlaceResult(
+        error:
+            '${r.name} is closed now. Schedule the order for after ${r.opens}',
+      );
+    }
+    final t = total(mode);
+    var walletUsed = 0;
+    if (pay == PayMethod.wallet) {
+      if (wallet < t) {
+        return PlaceResult(
+          error: 'Your wallet has ${mk(wallet)}. Top up or pay another way',
+        );
+      }
+      walletUsed = t;
+    } else if (useWallet) {
+      walletUsed = min(wallet, t);
+    }
+
+    final now = DateTime.now();
+    final o = Order(
+      id: 'SW-${48213 + orders.length * 7 + _rnd.nextInt(6)}',
+      restaurant: r,
+      lines: cart.map((l) => l.copy()).toList(),
+      mode: mode,
+      address: mode == Fulfilment.delivery ? address : null,
+      pay: pay,
+      subtotal: subtotal,
+      deliveryFee: deliveryFee(mode),
+      serviceFee: fee(mode),
+      discount: discount(mode),
+      walletUsed: walletUsed,
+      placedAt: now,
+      handoverCode: '${1000 + _rnd.nextInt(9000)}',
+      couponCode: discount(mode) > 0 ? coupon?.code : null,
+      scheduledFor: scheduledFor,
+      repeat: repeat,
+      riderNote: riderNote,
+      kitchenNote: kitchenNote,
+      cutlery: cutlery,
+    );
+    o.events.add(OrderEvent(OrderStatus.placed, now));
+    if (walletUsed > 0) {
+      wallet -= walletUsed;
+      walletTx.insert(0, WalletTx('Order ${o.id}', r.name, -walletUsed, now));
+    }
+    orders.insert(0, o);
+    clearCart(notify: false);
+    _notify(
+      'Order placed',
+      '${r.name} has your order ${o.id}',
+      Icons.receipt_long_outlined,
+      orderId: o.id,
+    );
+    notifyListeners();
+    return PlaceResult(order: o);
+  }
+
+  /// Returns an error message, or null when cancelled and refunded.
+  String? cancelOrder(Order o, String reason) {
+    if (!o.status.cancellable) {
+      return 'The kitchen has started cooking, so this order can no longer be cancelled. Contact support and we will help';
+    }
+    o.status = OrderStatus.cancelled;
+    o.cancelReason = reason;
+    o.events.add(OrderEvent(OrderStatus.cancelled, DateTime.now()));
+    final paidOnline = o.pay == PayMethod.cash ? 0 : o.dueOnMethod;
+    o.refunded = o.walletUsed + paidOnline;
+    if (o.refunded > 0) {
+      wallet += o.refunded;
+      walletTx.insert(
+        0,
+        WalletTx(
+          'Refund ${o.id}',
+          'Cancelled order',
+          o.refunded,
+          DateTime.now(),
+        ),
+      );
+    }
+    _notify(
+      'Order cancelled',
+      o.refunded > 0
+          ? '${mk(o.refunded)} is back in your Swivt wallet'
+          : 'Nothing was charged',
+      Icons.cancel_outlined,
+      orderId: o.id,
+    );
+    notifyListeners();
+    return null;
+  }
+
+  /// The rider (or counter) scans the customer's code. Wrong codes fail.
+  bool confirmHandover(Order o, String code) {
+    if (code != o.handoverCode || !o.awaitingHandover) return false;
+    o.riderProgress = 1;
+    _advance(o, OrderStatus.delivered);
+    notifyListeners();
+    return true;
+  }
+
+  void rate(
+    Order o, {
+    required int food,
+    int? rider,
+    List<String> tags = const [],
+    String text = '',
+  }) {
+    o.foodRating = food;
+    o.riderRating = rider;
+    points += 20;
+    pointsTx.insert(
+      0,
+      WalletTx('Review bonus', o.restaurant.name, 20, DateTime.now()),
+    );
+    notifyListeners();
+  }
+
+  void _seed() {
+    final now = DateTime.now();
+    Order past(
+      String rid,
+      List<(String, int)> lines,
+      int daysAgo, {
+      int? rating,
+    }) {
+      final r = restaurantById(rid);
+      final ls = [
+        for (final (id, q) in lines)
+          CartLine(item: menu.firstWhere((m) => m.id == id), qty: q),
+      ];
+      final sub = ls.fold(0, (a, l) => a + l.total);
+      final at = now.subtract(Duration(days: daysAgo, hours: 2));
+      final o = Order(
+        id: 'SW-${47100 + daysAgo * 13}',
+        restaurant: r,
+        lines: ls,
+        mode: Fulfilment.delivery,
+        address: seedAddresses.first,
+        pay: daysAgo.isEven ? PayMethod.airtel : PayMethod.mpamba,
+        subtotal: sub,
+        deliveryFee: r.deliveryFee,
+        serviceFee: serviceFee,
+        discount: 0,
+        walletUsed: 0,
+        placedAt: at,
+        handoverCode: '${2000 + daysAgo * 37}',
+        status: OrderStatus.delivered,
+        rider: riders[daysAgo % riders.length],
+      )..foodRating = rating;
+      var t = at;
+      for (final s in o.steps) {
+        o.events.add(OrderEvent(s, t));
+        t = t.add(const Duration(minutes: 6));
+      }
+      o.riderProgress = 1;
+      return o;
+    }
+
+    orders.addAll([
+      past('r1', [('m1', 2), ('m7', 2)], 3),
+      past('r4', [('m30', 1), ('m33', 1), ('m34', 1)], 8, rating: 4),
+      past('r8', [('m73', 2), ('m70', 2)], 12, rating: 5),
+    ]);
+
+    walletTx.addAll([
+      WalletTx(
+        'Top up',
+        'Airtel Money',
+        10000,
+        now.subtract(const Duration(days: 2)),
+      ),
+      WalletTx(
+        'Refund SW-47139',
+        'Missing item',
+        2500,
+        now.subtract(const Duration(days: 6)),
+      ),
+      WalletTx(
+        'Order SW-47256',
+        'Chimwemwe Bakehouse',
+        -2000,
+        now.subtract(const Duration(days: 12)),
+      ),
+      WalletTx(
+        'Referral reward',
+        'Chisomo joined',
+        2000,
+        now.subtract(const Duration(days: 14)),
+      ),
+    ]);
+    pointsTx.addAll([
+      WalletTx(
+        'Order SW-47139',
+        'Mphika Kitchen',
+        170,
+        now.subtract(const Duration(days: 3)),
+      ),
+      WalletTx(
+        'Order SW-47204',
+        'Stack Burger Co.',
+        120,
+        now.subtract(const Duration(days: 8)),
+      ),
+      WalletTx(
+        'Review bonus',
+        'Stack Burger Co.',
+        20,
+        now.subtract(const Duration(days: 8)),
+      ),
+      WalletTx(
+        'Order SW-47256',
+        'Chimwemwe Bakehouse',
+        30,
+        now.subtract(const Duration(days: 12)),
+      ),
+    ]);
+    notifications.addAll([
+      AppNotification(
+        title: 'Free delivery this week',
+        body: 'Orders above MK 30,000 deliver free until Sunday',
+        at: now.subtract(const Duration(hours: 5)),
+        icon: Icons.local_offer_outlined,
+      ),
+      AppNotification(
+        title: 'New in Area 47',
+        body: 'Night Market Noodles now delivers to you',
+        at: now.subtract(const Duration(days: 1)),
+        icon: Icons.storefront_outlined,
+      ),
+      AppNotification(
+        title: 'Refund sent',
+        body: 'MK 2,500 for a missing item is in your wallet',
+        at: now.subtract(const Duration(days: 6)),
+        icon: Icons.account_balance_wallet_outlined,
+        read: true,
+      ),
+    ]);
+  }
+
+  // ───────────────────────── Order simulation
+  void _tick() {
+    final now = DateTime.now();
+    var changed = false;
+    for (final o in orders) {
+      if (!o.status.active) continue;
+      final secs = now.difference(o.stageStarted).inMilliseconds / 1000;
+      switch (o.status) {
+        case OrderStatus.placed:
+          if (secs >= 6) {
+            _advance(o, OrderStatus.confirmed);
+            changed = true;
+          }
+        case OrderStatus.confirmed:
+          final start = o.scheduledFor?.subtract(const Duration(minutes: 30));
+          if (start == null ? secs >= 6 : now.isAfter(start)) {
+            _advance(o, OrderStatus.preparing);
+            changed = true;
+          }
+        case OrderStatus.preparing:
+          if (o.isDelivery && o.rider == null && secs >= 5) {
+            o.rider = riders[_rnd.nextInt(riders.length)];
+            _notify(
+              'Rider assigned',
+              '${o.rider!.first} will collect your order from ${o.restaurant.name}',
+              Icons.two_wheeler_outlined,
+              orderId: o.id,
+            );
+            changed = true;
+          }
+          if (secs >= 14) {
+            _advance(o, OrderStatus.ready);
+            changed = true;
+          }
+        case OrderStatus.ready:
+          if (o.isDelivery && secs >= 6) {
+            _advance(o, OrderStatus.onTheWay);
+            changed = true;
+          }
+        case OrderStatus.onTheWay:
+          o.riderProgress = (secs / 24).clamp(0, 1);
+          changed = true;
+          if (secs >= 24) _advance(o, OrderStatus.arrived);
+        case OrderStatus.arrived:
+        case OrderStatus.delivered:
+        case OrderStatus.cancelled:
+          break;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  void _advance(Order o, OrderStatus s) {
+    final now = DateTime.now();
+    o.status = s;
+    o.stageStarted = now;
+    o.events.add(OrderEvent(s, now));
+    final r = o.restaurant.name;
+    switch (s) {
+      case OrderStatus.confirmed:
+        _notify(
+          'Order accepted',
+          '$r accepted ${o.id}',
+          Icons.check_circle_outline,
+          orderId: o.id,
+        );
+      case OrderStatus.preparing:
+        _notify(
+          'Cooking started',
+          '$r is making your food',
+          Icons.soup_kitchen_outlined,
+          orderId: o.id,
+        );
+      case OrderStatus.ready:
+        if (!o.isDelivery) {
+          _notify(
+            'Ready for pickup',
+            'Show your code at the counter at $r',
+            Icons.storefront_outlined,
+            orderId: o.id,
+          );
+        }
+      case OrderStatus.onTheWay:
+        _notify(
+          'On the way',
+          '${o.riderFirst} picked up your order',
+          Icons.two_wheeler_outlined,
+          orderId: o.id,
+        );
+      case OrderStatus.arrived:
+        _notify(
+          '${o.riderFirst} is outside',
+          'Have your delivery code ready',
+          Icons.qr_code_2_rounded,
+          orderId: o.id,
+        );
+      case OrderStatus.delivered:
+        final earned = o.total ~/ 100;
+        points += earned;
+        pointsTx.insert(0, WalletTx('Order ${o.id}', r, earned, now));
+        _notify(
+          o.isDelivery ? 'Delivered' : 'Collected',
+          'Enjoy your food. You earned $earned points',
+          Icons.done_all_rounded,
+          orderId: o.id,
+        );
+      case OrderStatus.placed:
+      case OrderStatus.cancelled:
+        break;
+    }
+  }
+
+  // ───────────────────────── Notifications
+  final notifications = <AppNotification>[];
+  int get unread => notifications.where((n) => !n.read).length;
+
+  void markRead(AppNotification n) {
+    n.read = true;
+    notifyListeners();
+  }
+
+  void markAllRead() {
+    for (final n in notifications) {
+      n.read = true;
+    }
+    notifyListeners();
+  }
+
+  void _notify(String title, String body, IconData icon, {String? orderId}) {
+    notifications.insert(
+      0,
+      AppNotification(
+        title: title,
+        body: body,
+        at: DateTime.now(),
+        icon: icon,
+        orderId: orderId,
+      ),
+    );
+  }
+
+  // ───────────────────────── Chat
+  final _threads = <String, List<ChatMessage>>{};
+  final typing = <String>{};
+
+  List<ChatMessage> thread(String id) =>
+      _threads.putIfAbsent(id, () => _opening(id));
+
+  List<ChatMessage> _opening(String id) {
+    final at = DateTime.now();
+    if (id.startsWith('rider:')) {
+      final o = orderById(id.substring(6));
+      return [
+        ChatMessage(
+          'Hi, this is ${o.riderFirst}. I\'m collecting your order from ${o.restaurant.name}.',
+          mine: false,
+          at: at,
+        ),
+      ];
+    }
+    if (id.startsWith('kitchen:')) {
+      final o = orderById(id.substring(8));
+      return [
+        ChatMessage(
+          'Hello from ${o.restaurant.name}. How can we help with your order?',
+          mine: false,
+          at: at,
+        ),
+      ];
+    }
+    if (id.startsWith('ticket:')) return [];
+    return [
+      ChatMessage(
+        'Hi ${name.split(' ').first}, you\'re chatting with Swivt support. What can we help with?',
+        mine: false,
+        at: at,
+      ),
+    ];
+  }
+
+  void send(String threadId, String text) {
+    final v = text.trim();
+    if (v.isEmpty) return;
+    thread(threadId).add(ChatMessage(v, mine: true));
+    typing.add(threadId);
+    notifyListeners();
+    _later(const Duration(milliseconds: 1800), () {
+      typing.remove(threadId);
+      thread(threadId).add(ChatMessage(_reply(threadId), mine: false));
+      notifyListeners();
+    });
+  }
+
+  String _reply(String id) {
+    if (id.startsWith('rider:')) {
+      const r = [
+        'Okay, noted.',
+        'I\'m about 5 minutes away.',
+        'Sure, I\'ll call when I\'m at the gate.',
+      ];
+      return r[_rnd.nextInt(r.length)];
+    }
+    if (id.startsWith('kitchen:')) {
+      return 'Thanks, we\'ve passed that to the kitchen.';
+    }
+    return 'Thanks for the details. An agent is looking into it now and will reply here.';
+  }
+
+  // ───────────────────────── Support tickets
+  final tickets = <Ticket>[];
+
+  Ticket report(
+    Order o, {
+    required String topic,
+    required List<CartLine> items,
+    required String details,
+    required String resolution,
+  }) {
+    final t = Ticket(
+      id: 'T-${1043 + tickets.length}',
+      orderId: o.id,
+      topic: topic,
+      details: details,
+      items: items,
+      resolution: resolution,
+      at: DateTime.now(),
+    );
+    tickets.insert(0, t);
+    o.reported = true;
+    final thread = this.thread('ticket:${t.id}');
+    thread.add(ChatMessage('$topic on ${o.id}. $details', mine: true));
+    thread.add(
+      ChatMessage(
+        'Thanks, we\'ve opened ticket ${t.id}. An agent will look at it within 15 minutes.',
+        mine: false,
+      ),
+    );
+    notifyListeners();
+
+    _later(const Duration(seconds: 15), () {
+      t.status = TicketStatus.reviewing;
+      thread.add(
+        ChatMessage(
+          'I\'m checking this with ${o.restaurant.name} now.',
+          mine: false,
+        ),
+      );
+      notifyListeners();
+    });
+    _later(const Duration(seconds: 35), () {
+      t.status = TicketStatus.resolved;
+      final amount = items.fold(0, (a, l) => a + l.total);
+      if (resolution == 'Refund to my wallet' && amount > 0) {
+        wallet += amount;
+        walletTx.insert(
+          0,
+          WalletTx('Refund ${o.id}', topic, amount, DateTime.now()),
+        );
+        t.outcome = '${mk(amount)} refunded to your wallet';
+      } else {
+        t.outcome = 'Shared with ${o.restaurant.name}';
+      }
+      thread.add(
+        ChatMessage('Sorted. ${t.outcome}. Sorry about this.', mine: false),
+      );
+      _notify(
+        'Ticket ${t.id} resolved',
+        t.outcome!,
+        Icons.support_agent_outlined,
+        orderId: o.id,
+      );
+      notifyListeners();
+    });
+    return t;
+  }
+
+  void _later(Duration d, VoidCallback fn) => _timers.add(Timer(d, fn));
+
+  @override
+  void dispose() {
+    _ticker.cancel();
+    for (final t in _timers) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+}
+
+class StoreScope extends InheritedNotifier<AppStore> {
+  const StoreScope({super.key, required AppStore store, required super.child})
+    : super(notifier: store);
+
+  static AppStore watch(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static AppStore read(BuildContext c) =>
+      c.getInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+}
+
+extension StoreContext on BuildContext {
+  /// Rebuilds this widget when the store changes. Use in build.
+  AppStore get store => StoreScope.watch(this);
+
+  /// No rebuild. Use in callbacks.
+  AppStore get act => StoreScope.read(this);
+}
