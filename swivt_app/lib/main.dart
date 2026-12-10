@@ -7,6 +7,9 @@ import 'theme/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Draw under the status and navigation bars, so they show the app's own
+  // background instead of black strips. Screens pad themselves clear of them.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final store = AppStore();
   await store.restore();
   runApp(SwivtApp(store: store));
@@ -66,7 +69,11 @@ class _ThemedAppState extends State<_ThemedApp> with WidgetsBindingObserver {
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
         statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-        systemNavigationBarColor: Sw.bg,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        // No grey scrim behind the navigation buttons.
+        systemNavigationBarContrastEnforced: false,
+        systemStatusBarContrastEnforced: false,
         systemNavigationBarIconBrightness: dark
             ? Brightness.light
             : Brightness.dark,

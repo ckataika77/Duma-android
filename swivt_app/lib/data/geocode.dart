@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -126,7 +127,8 @@ Future<Road> roadBetween(LatLng a, LatLng b) async {
       km: best.km,
       minutes: best.minutes,
     );
-  } catch (_) {
+  } catch (e) {
+    debugPrint('Directions failed, drawing a straight line: $e');
     // Not cached, so the next look tries the roads again.
     return Road(straightLine(a, b), estimate: true);
   }

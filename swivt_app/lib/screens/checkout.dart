@@ -475,16 +475,28 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 '-${mk(d)}',
                                 valueColor: Sw.success,
                               ),
-                            if (walletPart > 0)
-                              InfoRow('From wallet', '-${mk(walletPart)}'),
                             const Hairline(vertical: 6),
-                            InfoRow(
-                              _pay == PayMethod.cash
-                                  ? 'To pay in cash'
-                                  : 'To pay now',
-                              mk(due),
-                              strong: true,
-                            ),
+                            InfoRow('Total', mk(total), strong: true),
+                            // How the total is paid: never shown as a minus,
+                            // which read like a negative balance.
+                            if (walletPart > 0) ...[
+                              InfoRow('Paid from your wallet', mk(walletPart)),
+                              if (due > 0)
+                                InfoRow(
+                                  _pay == PayMethod.cash
+                                      ? 'Rest in cash'
+                                      : 'Rest with ${_pay.label}',
+                                  mk(due),
+                                )
+                              else
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    'Your wallet covers it all. ${mk(s.wallet - walletPart)} stays in your wallet',
+                                    style: T.meta.tint(Sw.success),
+                                  ),
+                                ),
+                            ],
                             const SizedBox(height: 8),
                             Text(
                               'You can cancel for free until ${r.name} accepts the order',
@@ -501,7 +513,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
           BottomCta(
             child: SlideToConfirm(
-              label: 'Slide to order · ${mk(due)}',
+              label: due == 0 && walletPart > 0
+                  ? 'Slide to order · from wallet'
+                  : 'Slide to order · ${mk(due)}',
               loading: _placing,
               onConfirmed: s.signedIn ? _place : null,
             ),

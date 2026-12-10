@@ -48,7 +48,9 @@ class MapArt extends StatelessWidget {
       width: double.infinity,
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: progress ?? 0),
-        duration: const Duration(milliseconds: 950),
+        // The store moves the rider once a second; a slide of exactly that
+        // long keeps the bike moving without a pause between steps.
+        duration: const Duration(seconds: 1),
         builder: (context, p, _) => _SwMap(
           trip: tripFor(home),
           progress: progress == null ? null : p,
@@ -90,7 +92,9 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
 
   GoogleMapController? _controller;
   _Icons? _icons;
-  bool? _iconsDark;
+
+  /// The theme and size the current icons were drawn for.
+  (bool, double)? _iconsFor;
 
   /// The two legs, straight lines until the roads arrive.
   late Road _toKitchen;
@@ -166,15 +170,16 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
 
   /// Markers are bitmaps, so they are redrawn when the theme flips.
   Future<void> _loadIcons() async {
-    final dark = Sw.isDark;
-    if (_iconsDark == dark) return;
-    _iconsDark = dark;
+    final sizes = markerSizes(MediaQuery.sizeOf(context).shortestSide);
+    final key = (Sw.isDark, sizes.rider);
+    if (_iconsFor == key) return;
+    _iconsFor = key;
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final icons = _Icons(
-      kitchen: await _pinBitmap(Icons.storefront_rounded, ratio),
-      home: await _pinBitmap(Icons.home_rounded, ratio, lit: true),
-      riderEast: await _riderBitmap(ratio),
-      riderWest: await _riderBitmap(ratio, west: true),
+      kitchen: await _pinBitmap(Icons.storefront_rounded, sizes.pin, ratio),
+      home: await _pinBitmap(Icons.home_rounded, sizes.pin, ratio, lit: true),
+      riderEast: await _riderBitmap(sizes.rider, ratio),
+      riderWest: await _riderBitmap(sizes.rider, ratio, west: true),
     );
     if (mounted) setState(() => _icons = icons);
   }
@@ -300,7 +305,7 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
             _line(
               'reveal',
               Road(
-                _upTo(line, math.min(_reveal.value / 0.8, 1)),
+                _upTo(line, _step(math.min(_reveal.value / 0.8, 1))),
                 estimate: leg.estimate,
               ),
               Sw.accent,
@@ -310,7 +315,7 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
           if (progress != null && progress > 0)
             _line(
               'ridden',
-              Road(_upTo(line, progress), estimate: leg.estimate),
+              Road(_upTo(line, _step(progress)), estimate: leg.estimate),
               Sw.text3,
               5,
               2,
@@ -398,6 +403,12 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
     if (left <= 0) return 'Arrived';
     return tripLabel(km * left, minutes * left);
   }
+
+  /// Rounds down to 1/60, about 50 m on a 3 km leg. Between steps the
+  /// lines are the same objects as last frame, so the map plugin sends
+  /// Android only the bike's new position; a new line every frame is what
+  /// made the bike stutter. The bike itself still moves every frame.
+  static double _step(double t) => (t * 60).floor() / 60;
 
   Marker _marker(String id, LatLng at, BitmapDescriptor icon, {int z = 0}) {
     return Marker(
@@ -493,17 +504,18 @@ Future<BitmapDescriptor> _bitmap(
 
 Future<BitmapDescriptor> _pinBitmap(
   IconData icon,
+  double size,
   double ratio, {
   bool lit = false,
 }) {
   final fill = lit ? Sw.accent : Sw.surface1;
   final ring = lit ? Sw.onAccent : Sw.lineStrong;
   final ink = lit ? Sw.onAccent : Sw.text;
-  return _bitmap(26, ratio, (canvas, center) {
-    canvas.drawCircle(center, 13, Paint()..color = fill);
+  return _bitmap(size, ratio, (canvas, center) {
+    canvas.drawCircle(center, size / 2, Paint()..color = fill);
     canvas.drawCircle(
       center,
-      12,
+      size / 2 - 1,
       Paint()
         ..color = ring
         ..style = PaintingStyle.stroke
@@ -515,7 +527,7 @@ Future<BitmapDescriptor> _pinBitmap(
         style: TextStyle(
           fontFamily: icon.fontFamily,
           package: icon.fontPackage,
-          fontSize: 14,
+          fontSize: size * 0.54,
           color: ink,
         ),
       ),
@@ -528,20 +540,24 @@ Future<BitmapDescriptor> _pinBitmap(
 
 /// A motorbike in a badge. It is mirrored rather than rotated to show its
 /// direction, so it never rides upside down.
-Future<BitmapDescriptor> _riderBitmap(double ratio, {bool west = false}) {
+Future<BitmapDescriptor> _riderBitmap(
+  double size,
+  double ratio, {
+  bool west = false,
+}) {
   final fill = Sw.accent;
   final ink = Sw.onAccent;
   const icon = Icons.two_wheeler_rounded;
-  return _bitmap(30, ratio, (canvas, center) {
-    canvas.drawCircle(center, 15, Paint()..color = Colors.white);
-    canvas.drawCircle(center, 13, Paint()..color = fill);
+  return _bitmap(size, ratio, (canvas, center) {
+    canvas.drawCircle(center, size / 2, Paint()..color = Colors.white);
+    canvas.drawCircle(center, size / 2 - 2, Paint()..color = fill);
     final glyph = TextPainter(
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),
         style: TextStyle(
           fontFamily: icon.fontFamily,
           package: icon.fontPackage,
-          fontSize: 18,
+          fontSize: size * 0.6,
           color: ink,
         ),
       ),
@@ -557,11 +573,12 @@ Future<BitmapDescriptor> _riderBitmap(double ratio, {bool west = false}) {
 /// The map style for the current theme.
 String get swMapStyle => Sw.isDark ? _darkStyle : _lightStyle;
 
-// Quiet map styles, so the route stays the loudest line.
+// Quiet but readable: roads and places stay visible so the route has
+// context; only buses and trains are hidden.
 const _lightStyle = '''
 [
-  {"stylers": [{"saturation": -55}]},
-  {"featureType": "poi", "elementType": "labels.icon", "stylers": [{"visibility": "off"}]},
+  {"stylers": [{"saturation": -40}]},
+  {"featureType": "poi", "elementType": "labels.icon", "stylers": [{"saturation": -60}, {"lightness": 10}]},
   {"featureType": "transit", "stylers": [{"visibility": "off"}]}
 ]
 ''';
@@ -571,8 +588,13 @@ const _darkStyle = '''
   {"elementType": "geometry", "stylers": [{"color": "#162125"}]},
   {"elementType": "labels.text.fill", "stylers": [{"color": "#b9c9d0"}]},
   {"elementType": "labels.text.stroke", "stylers": [{"color": "#0a1519"}]},
-  {"elementType": "labels.icon", "stylers": [{"visibility": "off"}]},
-  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#2b363b"}]},
+  {"elementType": "labels.icon", "stylers": [{"saturation": -70}, {"lightness": -25}]},
+  {"featureType": "poi", "elementType": "geometry", "stylers": [{"color": "#1b282d"}]},
+  {"featureType": "poi.park", "elementType": "geometry", "stylers": [{"color": "#17302a"}]},
+  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#3a494f"}]},
+  {"featureType": "road.arterial", "elementType": "geometry", "stylers": [{"color": "#465860"}]},
+  {"featureType": "road.highway", "elementType": "geometry", "stylers": [{"color": "#566a72"}]},
+  {"featureType": "road", "elementType": "labels.text.fill", "stylers": [{"color": "#9fb1b8"}]},
   {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "#0a1519"}]},
   {"featureType": "transit", "stylers": [{"visibility": "off"}]}
 ]

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:morphnext/morphnext.dart';
 
 import '../theme/theme.dart';
 
@@ -44,6 +45,11 @@ class _SlideToConfirmState extends State<SlideToConfirm>
   late final _nudge = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 2400),
+  );
+
+  /// Arrow to check: starts turning halfway across, done just before the end.
+  late final _morph = _pos.drive(
+    CurveTween(curve: const Interval(0.45, 0.92, curve: Curves.easeInOut)),
   );
   double _travel = 1;
   bool _dragging = false;
@@ -243,10 +249,11 @@ class _SlideToConfirmState extends State<SlideToConfirm>
                                   ),
                                 ],
                               ),
-                              child: Icon(
-                                p > 0.95
-                                    ? Icons.check_rounded
-                                    : Icons.arrow_forward_rounded,
+                              // Follows the thumb, both ways.
+                              child: MorphIcon(
+                                from: Icons.arrow_forward_rounded,
+                                to: Icons.check_rounded,
+                                progress: _morph,
                                 color: Sw.onAccent,
                               ),
                             ),

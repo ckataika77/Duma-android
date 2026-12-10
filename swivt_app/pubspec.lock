@@ -456,6 +456,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.17.0"
+  morphnext:
+    dependency: "direct main"
+    description:
+      name: morphnext
+      sha256: "07814acff3ac141d352642a060d50373ca841f5e6dfbc84c66f8087b6f41afd5"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.8.0"
   objective_c:
     dependency: transitive
     description:

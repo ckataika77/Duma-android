@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -152,7 +153,6 @@ class _PromoSlide extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(Sw.rCard),
-            side: BorderSide(color: Sw.line),
           ),
           child: InkWell(
             onTap: () => go(context, const CouponsScreen()),
@@ -177,31 +177,57 @@ class _PromoSlide extends StatelessWidget {
                 ),
                 Padding(
                   padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CodeCap(c.code),
-                      const Spacer(),
-                      FractionallySizedBox(
-                        widthFactor: 0.68,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          c.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: T.heading.copyWith(
-                            fontSize: 18,
-                            height: 1.2,
-                            color: Palette.dark.text,
-                          ),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: CodeCap(c.code),
+                  ),
+                ),
+                // The offer on a frosted band that runs edge to edge along
+                // the bottom: the photo shows through, softened.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  // Rounded like the card's bottom corners: the blur would
+                  // otherwise spill past them as square corners.
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(Sw.rCard),
+                    ),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                        decoration: BoxDecoration(
+                          color: Palette.dark.bg.withValues(alpha: 0.3),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FractionallySizedBox(
+                              widthFactor: 0.68,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                c.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: T.heading.copyWith(
+                                  fontSize: 18,
+                                  height: 1.2,
+                                  color: Palette.dark.text,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Over ${mk(c.minSpend)} · $ends',
+                              style: T.meta.fig.tint(Palette.dark.text2),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Over ${mk(c.minSpend)} · $ends',
-                        style: T.meta.fig.tint(Palette.dark.text2),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],
@@ -218,18 +244,25 @@ class CodeCap extends StatelessWidget {
   const CodeCap(this.code, {super.key});
   final String code;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: Sw.accent,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(
-      code,
-      style: T.meta.fig.copyWith(
-        color: Sw.onAccent,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.4,
+  // Frosted orange glass: what's behind shows through, blurred.
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(8),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: Sw.accent.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          code,
+          style: T.meta.fig.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
+          ),
+        ),
       ),
     ),
   );

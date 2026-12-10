@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sw.bg, so the launch screen and the app share one background. -->
+    <color name="splash_bg">#F5F4F0</color>
+</resources>

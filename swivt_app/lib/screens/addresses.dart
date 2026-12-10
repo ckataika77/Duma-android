@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../data/fake_data.dart';
 import '../data/locate.dart';
 import '../data/models.dart';
 import '../data/store.dart';
@@ -173,13 +172,6 @@ class _AddressSheetState extends State<_AddressSheet> {
           style: T.heading,
         ),
         const SizedBox(height: 16),
-        SwButton(
-          'Move the pin',
-          kind: BtnKind.secondary,
-          icon: Icons.map_outlined,
-          onPressed: _movePin,
-        ),
-        const SizedBox(height: 16),
         Wrap(
           spacing: 8,
           children: [
@@ -192,44 +184,45 @@ class _AddressSheetState extends State<_AddressSheet> {
           ],
         ),
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
-          // Rebuilt when the pin moves, to show the new area.
-          key: ValueKey(_area),
-          isExpanded: true,
-          initialValue: _area,
-          dropdownColor: Sw.surface2,
-          style: T.label.regular,
-          iconEnabledColor: Sw.text3,
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: Sw.surface2,
-            labelText: 'Area',
-            labelStyle: T.small,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(Sw.rControl),
-              borderSide: BorderSide(color: Sw.line),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(Sw.rControl),
-              borderSide: BorderSide(color: Sw.line),
+        // Where the address is: filled in from the pin, and tapped to pick
+        // the spot on the map instead.
+        Semantics(
+          button: true,
+          label: 'Location, $_area. Change on the map',
+          excludeSemantics: true,
+          child: SwCard(
+            color: Sw.surface2,
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+            onTap: _movePin,
+            child: Row(
+              children: [
+                Icon(Icons.map_outlined, size: 20, color: Sw.accentInk),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Location', style: T.meta),
+                      const SizedBox(height: 2),
+                      Text(
+                        _area,
+                        style: T.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  'Change',
+                  style: T.small.copyWith(
+                    color: Sw.accentInk,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
-          items: [
-            // The map may name an area that isn't on our list.
-            for (final a in {...lilongweAreas, _area})
-              DropdownMenuItem(
-                value: a,
-                child: Text(
-                  lilongweAreas.contains(a) ? '$a, Lilongwe' : a,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: (v) => setState(() => _area = v ?? _area),
         ),
         const SizedBox(height: 12),
         SwField(

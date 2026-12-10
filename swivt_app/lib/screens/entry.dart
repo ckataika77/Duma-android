@@ -11,7 +11,6 @@ import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
 import '../widgets/map.dart';
-import '../widgets/loader.dart';
 import '../widgets/signin.dart';
 import '../widgets/ui.dart';
 import 'addresses.dart';
@@ -31,7 +30,8 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _t = Timer(const Duration(milliseconds: 2600), () {
+    // Long enough to read the logo, short enough not to make anyone wait.
+    _t = Timer(const Duration(milliseconds: 900), () {
       if (!mounted) return;
       // A saved session (see Vault) skips straight to the app.
       final s = context.act;
@@ -42,7 +42,7 @@ class _SplashScreenState extends State<SplashScreen> {
           : kTranslations
           ? const LanguageScreen()
           : const OnboardingScreen();
-      Navigator.of(context).pushReplacement(fadeRoute(next));
+      Navigator.of(context).pushReplacement(_fromSplash(next));
     });
   }
 
@@ -54,16 +54,43 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Just the logo, where and how big the phone's launch screen draws it
+    // (575 px at 3x = 192 wide), so nothing jumps when Flutter takes over.
     return Scaffold(
-      body: const Center(
-        child: SwivtLoader(
-          height: 48,
-          caption: 'Food from kitchens across Lilongwe',
+      body: Center(
+        child: Image.asset(
+          Sw.isDark
+              ? 'assets/brand/dumabuy_dark.png'
+              : 'assets/brand/dumabuy_light.png',
+          width: 192,
+          semanticLabel: 'DumaBuy',
+          // No pop-in if the image takes a frame to decode.
+          frameBuilder: (_, child, frame, sync) => AnimatedOpacity(
+            opacity: sync || frame != null ? 1 : 0,
+            duration: Sw.fast,
+            child: child,
+          ),
         ),
       ),
     );
   }
 }
+
+/// The app rises gently into place over the logo as it fades in.
+Route<R> _fromSplash<R>(Widget screen) => PageRouteBuilder<R>(
+  transitionDuration: const Duration(milliseconds: 600),
+  pageBuilder: (_, _, _) => screen,
+  transitionsBuilder: (_, a, _, child) {
+    final t = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: t,
+      child: ScaleTransition(
+        scale: Tween(begin: 0.97, end: 1.0).animate(t),
+        child: child,
+      ),
+    );
+  },
+);
 
 class LanguageScreen extends StatelessWidget {
   const LanguageScreen({super.key});

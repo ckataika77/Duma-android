@@ -80,4 +80,13 @@ void main() {
     expect(s[0].detail, 'Kamuzu Highway, Blantyre');
     expect(s[1].detail, '');
   });
+
+  test('map markers follow the screen, within limits', () {
+    final phone = markerSizes(411); // a typical phone, in logical pixels
+    expect(phone.rider, closeTo(23.8, 0.1));
+    expect(phone.pin, closeTo(21.4, 0.1));
+    expect(markerSizes(300).rider, 20); // small phones keep a usable size
+    expect(markerSizes(900).rider, 30); // tablets don't get huge markers
+    expect(markerSizes(900).pin, 26);
+  });
 }

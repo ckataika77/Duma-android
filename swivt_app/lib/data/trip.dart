@@ -110,3 +110,11 @@ String tripLabel(double km, double minutes) {
       : '${km.round()} km';
   return '$distance · ${math.max(1, minutes.round())} min';
 }
+
+/// Map marker sizes for a screen whose shorter side is [shortestSide]
+/// logical pixels: about 6% of it for the rider, a little less for pins,
+/// kept between a size a thumb can find and one that hides the streets.
+({double pin, double rider}) markerSizes(double shortestSide) => (
+  pin: (shortestSide * 0.052).clamp(18.0, 26.0),
+  rider: (shortestSide * 0.058).clamp(20.0, 30.0),
+);

@@ -619,7 +619,8 @@ class QtyStepper extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: cb,
-        borderRadius: BorderRadius.circular(Sw.rControl),
+        // Pill-shaped, like the buttons beside it.
+        customBorder: const StadiumBorder(),
         child: SizedBox(
           width: compact ? 34 : 44,
           height: h,
@@ -632,12 +633,13 @@ class QtyStepper extends StatelessWidget {
       height: h,
       decoration: BoxDecoration(
         color: Sw.surface2,
-        borderRadius: BorderRadius.circular(compact ? 10 : Sw.rControl),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Sw.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          SizedBox(width: compact ? 2 : 4),
           b(
             removing ? Icons.delete_outline_rounded : Icons.remove_rounded,
             value > min ? () => onChanged(value - 1) : null,
@@ -656,6 +658,7 @@ class QtyStepper extends StatelessWidget {
             value < max ? () => onChanged(value + 1) : null,
             'Increase',
           ),
+          SizedBox(width: compact ? 2 : 4),
         ],
       ),
     );

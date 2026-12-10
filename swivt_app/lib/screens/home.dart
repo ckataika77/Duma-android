@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import '../data/fake_data.dart';
 import '../data/models.dart';
 import '../data/store.dart';
+import '../data/locate.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/ui.dart';
 import 'addresses.dart';
 import 'cart.dart';
@@ -55,6 +57,33 @@ class _HomeScreenState extends State<HomeScreen> {
   _Filters _filters = const _Filters();
   bool _scrolled = false;
   final _search = TextEditingController();
+
+  /// True while the feed loads, on opening and on pull to refresh.
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// Loads the feed, showing skeletons meanwhile. With no server yet this
+  /// re-reads the phone's location (when delivering there) and gives the
+  /// pictures a moment to decode; a real fetch goes here.
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final s = context.act;
+    await Future.wait([
+      Future<void>.delayed(const Duration(milliseconds: 700)),
+      if (s.address?.id == 'current')
+        addressHere()
+            .then((here) {
+              if (here != null && mounted) s.saveAddress(here);
+            })
+            .catchError((_) {}),
+    ]);
+    if (mounted) setState(() => _loading = false);
+  }
 
   @override
   void dispose() {
@@ -171,307 +200,351 @@ class _HomeScreenState extends State<HomeScreen> {
             }
             return false;
           },
-          child: ListView(
-            padding: EdgeInsets.only(
-              top: top + 66,
-              bottom: shellBottomInset(context),
-            ),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Sw.pad, 10, Sw.pad, 0),
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: '$meal near\n'),
-                      TextSpan(
-                        text: a?.area ?? 'Lilongwe',
-                        style: TextStyle(color: Sw.accentInk),
-                      ),
-                    ],
-                  ),
-                  style: T.display.copyWith(
-                    fontSize: 34,
-                    letterSpacing: -1.4,
-                    height: 1.04,
-                  ),
-                ),
+          child: RefreshIndicator(
+            onRefresh: _load,
+            // Below the floating top bar, not hidden under it.
+            edgeOffset: top + 66,
+            color: Sw.accent,
+            backgroundColor: Sw.surface1,
+            child: ListView(
+              // Pull to refresh works even when the list is short.
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.only(
+                top: top + 66,
+                bottom: shellBottomInset(context),
               ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    _unfocus();
-                    showAddressPicker(context);
-                  },
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.location_on_outlined,
-                        size: 14,
-                        color: Sw.accentInk,
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          a == null
-                              ? 'Add a delivery address'
-                              : 'Delivering to ${a.label.toLowerCase()} · ${a.line}',
-                          style: T.small.copyWith(fontWeight: FontWeight.w500),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Icon(
-                        Icons.expand_more_rounded,
-                        size: 18,
-                        color: Sw.text3,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // Search pill, with the filters button inside it.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Sw.pad, 20, Sw.pad, 0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Sw.surface1,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: Sw.line),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(18, 6, 6, 6),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search_rounded, size: 18, color: Sw.text3),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _search,
-                          onChanged: (v) => setState(() => _query = v),
-                          textInputAction: TextInputAction.search,
-                          style: T.body.copyWith(
-                            color: Sw.text,
-                            fontSize: 14.5,
-                          ),
-                          decoration: InputDecoration(
-                            isCollapsed: true,
-                            border: InputBorder.none,
-                            hintText: 'Nsima, chambo, pizza…',
-                            hintStyle: T.body.copyWith(
-                              color: Sw.text3,
-                              fontSize: 14.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_query.isNotEmpty)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() {
-                            _search.clear();
-                            _query = '';
-                          }),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 6),
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: Sw.text3,
-                            ),
-                          ),
-                        ),
-                      Semantics(
-                        button: true,
-                        label: 'Filters',
-                        child: PressScale(
-                          scale: 0.9,
-                          child: GestureDetector(
-                            onTap: _openFilters,
-                            child: AnimatedContainer(
-                              duration: Sw.fast,
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: filtered ? Sw.accent : Sw.surface2,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: filtered
-                                      ? Colors.transparent
-                                      : Sw.line,
-                                ),
-                              ),
-                              child: Icon(
-                                Icons.tune_rounded,
-                                size: 18,
-                                color: filtered ? Sw.onAccent : Sw.text,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (filtered) ...[
-                const SizedBox(height: 8),
+              children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad + 4),
-                  child: Row(
-                    children: [
-                      Icon(Icons.tune_rounded, size: 12, color: Sw.accentInk),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${_filters.count} ${_filters.count == 1 ? 'filter' : 'filters'} on',
-                        style: T.meta.copyWith(
-                          color: Sw.accentInk,
-                          fontWeight: FontWeight.w500,
+                  padding: const EdgeInsets.fromLTRB(Sw.pad, 10, Sw.pad, 0),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: '$meal near\n'),
+                        TextSpan(
+                          text: a?.area ?? 'Lilongwe',
+                          style: TextStyle(color: Sw.accentInk),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      GestureDetector(
-                        onTap: () =>
-                            setState(() => _filters = const _Filters()),
-                        child: Text('· Clear', style: T.meta),
-                      ),
-                    ],
+                      ],
+                    ),
+                    style: T.display.copyWith(
+                      fontSize: 34,
+                      letterSpacing: -1.4,
+                      height: 1.04,
+                    ),
                   ),
                 ),
-              ],
-              for (final o in s.activeOrders.take(2)) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                  child: ActiveOrderCard(o),
-                ),
-              ],
-              if (!searching) ...[
-                const SizedBox(height: 20),
-                const PromoCarousel(),
-              ],
-              // Categories: label with "All categories" on one line.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Sw.pad, 24, 12, 6),
-                child: Row(
-                  children: [
-                    Text(
-                      'CATEGORIES',
-                      style: T.caps.copyWith(letterSpacing: 1.2),
-                    ),
-                    const Spacer(),
-                    PressScale(
-                      scale: 0.95,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _allCategories,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              Text(
-                                'All categories',
-                                style: T.small.copyWith(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Sw.text,
+                  // A chip with "Change" on it, so it reads as the button it is.
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Semantics(
+                      button: true,
+                      child: PressScale(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            _unfocus();
+                            showAddressPicker(context);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
+                            decoration: BoxDecoration(
+                              color: Sw.surface1,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: Sw.line),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 15,
+                                  color: Sw.accentInk,
                                 ),
-                              ),
-                              const SizedBox(width: 2),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 18,
-                                color: Sw.text2,
-                              ),
-                            ],
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    a == null
+                                        ? 'Add a delivery address'
+                                        : a.line,
+                                    style: T.small.copyWith(
+                                      color: Sw.text,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (a != null) ...[
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    'Change',
+                                    style: T.small.copyWith(
+                                      color: Sw.accentInk,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                child: Row(
-                  spacing: 7,
-                  children: [
-                    SwChip(
-                      'All',
-                      icon: Icons.restaurant_rounded,
-                      selected: _category == null,
-                      onTap: () => setState(() => _category = null),
-                    ),
-                    for (final c in categories)
-                      SwChip(
-                        c.name,
-                        icon: c.icon,
-                        selected: _category == c.id,
-                        onTap: () => setState(() => _category = c.id),
-                      ),
-                  ],
-                ),
-              ),
-              if (browsing) ...[
+                // Search pill, with the filters button inside it.
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(Sw.pad, 28, Sw.pad, 14),
-                  child: Text('POPULAR RIGHT NOW', style: T.caps),
+                  padding: const EdgeInsets.fromLTRB(Sw.pad, 20, Sw.pad, 0),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Sw.surface1,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: Sw.line),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(18, 6, 6, 6),
+                    child: Row(
+                      children: [
+                        Icon(Icons.search_rounded, size: 18, color: Sw.text3),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _search,
+                            onChanged: (v) => setState(() => _query = v),
+                            textInputAction: TextInputAction.search,
+                            style: T.body.copyWith(
+                              color: Sw.text,
+                              fontSize: 14.5,
+                            ),
+                            decoration: InputDecoration(
+                              isCollapsed: true,
+                              border: InputBorder.none,
+                              hintText: 'Nsima, chambo, pizza…',
+                              hintStyle: T.body.copyWith(
+                                color: Sw.text3,
+                                fontSize: 14.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_query.isNotEmpty)
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() {
+                              _search.clear();
+                              _query = '';
+                            }),
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 6),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: Sw.text3,
+                              ),
+                            ),
+                          ),
+                        Semantics(
+                          button: true,
+                          label: 'Filters',
+                          child: PressScale(
+                            scale: 0.9,
+                            child: GestureDetector(
+                              onTap: _openFilters,
+                              child: AnimatedContainer(
+                                duration: Sw.fast,
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: filtered ? Sw.accent : Sw.surface2,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: filtered
+                                        ? Colors.transparent
+                                        : Sw.line,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.tune_rounded,
+                                  size: 18,
+                                  color: filtered ? Sw.onAccent : Sw.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                const QuickPicks(),
-              ],
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Sw.pad, 28, Sw.pad, 0),
-                child: Row(
-                  children: [
-                    Text(
-                      (searching
-                              ? 'Results'
-                              : _category == null
-                              ? 'All restaurants'
-                              : categoryById(_category!).name)
-                          .toUpperCase(),
-                      style: T.caps,
+                if (filtered) ...[
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Sw.pad + 4),
+                    child: Row(
+                      children: [
+                        Icon(Icons.tune_rounded, size: 12, color: Sw.accentInk),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${_filters.count} ${_filters.count == 1 ? 'filter' : 'filters'} on',
+                          style: T.meta.copyWith(
+                            color: Sw.accentInk,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        GestureDetector(
+                          onTap: () =>
+                              setState(() => _filters = const _Filters()),
+                          child: Text('· Clear', style: T.meta),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${list.length}',
-                      style: T.caps.copyWith(color: Sw.text4),
-                    ),
+                  ),
+                ],
+                for (final o in s.activeOrders.take(2)) ...[
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                    child: ActiveOrderCard(o),
+                  ),
+                ],
+                if (_loading)
+                  const HomeFeedSkeleton()
+                else ...[
+                  if (!searching) ...[
+                    const SizedBox(height: 20),
+                    const PromoCarousel(),
                   ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              if (list.isEmpty)
-                EmptyState(
-                  icon: Icons.search_off_rounded,
-                  title: searching
-                      ? 'Nothing matches "${_query.trim()}"'
-                      : 'No restaurants here yet',
-                  body: searching
-                      ? 'Try a dish, a restaurant or a cuisine'
-                      : 'Try another category or clear the filters',
-                  action: searching || filtered
-                      ? SwButton(
-                          searching ? 'Clear search' : 'Clear filters',
-                          icon: Icons.close_rounded,
-                          kind: BtnKind.secondary,
-                          compact: true,
-                          expand: false,
-                          onPressed: _clearAll,
-                        )
-                      : null,
-                ),
-              RestaurantGrid(
-                list,
-                dishFor: dishFor,
-                keyPrefix: '${_category}_${_filters.sort}_',
-              ),
-            ],
+                  // Categories: label with "All categories" on one line.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Sw.pad, 24, 12, 6),
+                    child: Row(
+                      children: [
+                        Text(
+                          'CATEGORIES',
+                          style: T.caps.copyWith(letterSpacing: 1.2),
+                        ),
+                        const Spacer(),
+                        PressScale(
+                          scale: 0.95,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _allCategories,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    'All categories',
+                                    style: T.small.copyWith(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Sw.text,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 18,
+                                    color: Sw.text2,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                    child: Row(
+                      spacing: 7,
+                      children: [
+                        SwChip(
+                          'All',
+                          icon: Icons.restaurant_rounded,
+                          selected: _category == null,
+                          onTap: () => setState(() => _category = null),
+                        ),
+                        for (final c in categories)
+                          SwChip(
+                            c.name,
+                            icon: c.icon,
+                            selected: _category == c.id,
+                            onTap: () => setState(() => _category = c.id),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (browsing) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Sw.pad,
+                        28,
+                        Sw.pad,
+                        14,
+                      ),
+                      child: Text('POPULAR RIGHT NOW', style: T.caps),
+                    ),
+                    const QuickPicks(),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Sw.pad, 28, Sw.pad, 0),
+                    child: Row(
+                      children: [
+                        Text(
+                          (searching
+                                  ? 'Results'
+                                  : _category == null
+                                  ? 'All restaurants'
+                                  : categoryById(_category!).name)
+                              .toUpperCase(),
+                          style: T.caps,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${list.length}',
+                          style: T.caps.copyWith(color: Sw.text4),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (list.isEmpty)
+                    EmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: searching
+                          ? 'Nothing matches "${_query.trim()}"'
+                          : 'No restaurants here yet',
+                      body: searching
+                          ? 'Try a dish, a restaurant or a cuisine'
+                          : 'Try another category or clear the filters',
+                      action: searching || filtered
+                          ? SwButton(
+                              searching ? 'Clear search' : 'Clear filters',
+                              icon: Icons.close_rounded,
+                              kind: BtnKind.secondary,
+                              compact: true,
+                              expand: false,
+                              onPressed: _clearAll,
+                            )
+                          : null,
+                    ),
+                  RestaurantGrid(
+                    list,
+                    dishFor: dishFor,
+                    keyPrefix: '${_category}_${_filters.sort}_',
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
         // Frosted header: clear at rest, a surface once content passes under.
