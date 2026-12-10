@@ -45,7 +45,10 @@ Future<Place> lookUpPlace(double latitude, double longitude) async {
     final reply = await _google('/maps/api/geocode/json', {
       'latlng': '$latitude,$longitude',
     });
-    return placeFromGoogle(reply['results'] as List);
+    return placeFromGoogle(
+      reply['results'] as List,
+      near: (latitude, longitude),
+    );
   } catch (_) {
     return placeFromGoogle(const []);
   }

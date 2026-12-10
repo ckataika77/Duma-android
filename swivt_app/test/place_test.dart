@@ -72,4 +72,43 @@ void main() {
     expect(const Place('M1 Road', 'Area 47').summary, 'M1 Road, Area 47');
     expect(const Place('', 'Area 47').summary, 'Area 47');
   });
+
+  test('near a pin, takes the nearest road and skips far ones', () {
+    Map<String, dynamic> at(
+      double lat,
+      double lng,
+      List<(String, List<String>)> parts,
+    ) => {
+      ...result(parts),
+      'geometry': {
+        'location': {'lat': lat, 'lng': lng},
+      },
+    };
+    // Lilongwe, -13.9833, 33.7833: the only named road is 360 m away and the
+    // area 780 m away.
+    final far = placeFromGoogle([
+      at(-13.9833, 33.7833, [('2Q8M+M8', plus), ('Lilongwe', town)]),
+      at(-13.9851, 33.7850, [('2Q7J+XWW', plus), ('Lilongwe', town)]),
+      at(-13.9830, 33.7800, [('Mzimba', ['route']), ('Lilongwe', town)]),
+      at(-13.9800, 33.7880, [
+        ('Area 33', ['neighborhood', 'political']),
+        ('Lilongwe', town),
+      ]),
+    ], near: (-13.9833, 33.7833));
+    expect(far.line, '');
+    expect(far.area, 'Area 33');
+
+    // Blantyre: a road 41 m away beats one on a building 92 m away.
+    final near = placeFromGoogle([
+      at(-15.81163, 35.01375, [
+        ('52Q7+XJM', plus),
+        ('Kapeni Road', ['route']),
+        ('Naperi', ['political', 'sublocality']),
+        ('Blantyre', town),
+      ]),
+      at(-15.81050, 35.01390, [('Msosa Road', ['route']), ('Blantyre', town)]),
+    ], near: (-15.81085, 35.01393));
+    expect(near.line, 'Msosa Road');
+    expect(near.area, 'Naperi');
+  });
 }

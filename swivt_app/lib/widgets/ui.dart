@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -868,16 +869,18 @@ class FadeRise extends StatefulWidget {
 
 class _FadeRiseState extends State<FadeRise>
     with SingleTickerProviderStateMixin {
+  // Timing from evens' AppearItem: quick, with a short stagger capped so a
+  // long list still settles fast.
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: Sw.slow,
+    duration: const Duration(milliseconds: 360),
   );
   Timer? _t;
 
   @override
   void initState() {
     super.initState();
-    _t = Timer(Duration(milliseconds: 80 * widget.index.clamp(0, 8)), () {
+    _t = Timer(Duration(milliseconds: 55 * widget.index.clamp(0, 8)), () {
       if (mounted) _c.forward();
     });
   }
@@ -894,11 +897,13 @@ class _FadeRiseState extends State<FadeRise>
     return AnimatedBuilder(
       animation: _c,
       builder: (_, child) {
-        final t = Curves.easeOut.transform(_c.value);
+        final t = Curves.easeOutCubic.transform(_c.value);
+        // Less motion asked for: a fade in place, no rise.
+        final travel = MediaQuery.disableAnimationsOf(context) ? 0.0 : 16.0;
         return Opacity(
           opacity: t,
           child: Transform.translate(
-            offset: Offset(0, 18 * (1 - t)),
+            offset: Offset(0, travel * (1 - t)),
             child: child,
           ),
         );
@@ -1038,21 +1043,42 @@ class Hairline extends StatelessWidget {
   );
 }
 
+/// A round avatar: the [photo] when there is one, the initials otherwise.
 class Initials extends StatelessWidget {
-  const Initials(this.name, {super.key, this.size = 44});
+  const Initials(this.name, {super.key, this.size = 44, this.photo});
   final String name;
   final double size;
+
+  /// A local image file, such as the user's cropped profile picture.
+  final String? photo;
+
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(color: Sw.accentSoft, shape: BoxShape.circle),
-    child: Text(
+  Widget build(BuildContext context) {
+    final letters = Text(
       initials(name),
       style: T.label.copyWith(fontSize: size * 0.34, color: Sw.accentInk),
-    ),
-  );
+    );
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: Sw.accentSoft, shape: BoxShape.circle),
+      child: photo == null
+          ? letters
+          : Image.file(
+              File(photo!),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              // Decoded at the size shown, not the full 720 px.
+              cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+                  .round(),
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => letters,
+            ),
+    );
+  }
 }
 
 /// Two or three options in one control.

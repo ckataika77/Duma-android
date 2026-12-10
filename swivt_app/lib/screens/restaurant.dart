@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
 import '../widgets/parallax.dart';
+import '../widgets/photo_viewer.dart';
 import '../widgets/ui.dart';
 import 'cart.dart';
 
@@ -290,7 +291,10 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                                 .where((m) => m.section == section)
                                 .indexed) ...[
                           if (i > 0) const Hairline(),
-                          _ItemRow(m, qty: s.qtyOf(m.id)),
+                          FadeRise(
+                            index: i,
+                            child: _ItemRow(m, qty: s.qtyOf(m.id)),
+                          ),
                         ],
                       ],
                     ),
@@ -609,7 +613,35 @@ class _ItemSheetState extends State<ItemSheet> {
                   radius: 20,
                   factor: 0.4,
                   fade: false,
-                  child: PlateArt(kind: m.kind, seed: m.seed, height: 200),
+                  // Tap to see the dish full screen; it grows out of here.
+                  child: Semantics(
+                    button: true,
+                    label: 'View photo of ${m.name}',
+                    child: GestureDetector(
+                      onTap: () => showPhotoViewer(
+                        context,
+                        scope: 'dish-${m.id}',
+                        initialIndex: 0,
+                        photos: [
+                          ViewerPhoto(
+                            foodPhoto(m.kind, m.seed),
+                            caption: m.name,
+                          ),
+                        ],
+                      ),
+                      child: PhotoThumbHero(
+                        scope: 'dish-${m.id}',
+                        index: 0,
+                        url: foodPhoto(m.kind, m.seed),
+                        radius: 20,
+                        child: PlateArt(
+                          kind: m.kind,
+                          seed: m.seed,
+                          height: 200,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(m.name, style: T.title),

@@ -620,7 +620,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               border: Border.all(color: Sw.accent, width: 1.5),
                             ),
                             child: s.signedIn
-                                ? Initials(s.name, size: 36)
+                                ? Initials(s.name, size: 36, photo: s.photoPath)
                                 : Container(
                                     width: 36,
                                     height: 36,

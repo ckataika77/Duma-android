@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../data/store.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/ui.dart';
 import 'addresses.dart';
+import 'avatar_crop.dart';
 import 'chat.dart';
 import 'entry.dart';
 import 'inbox.dart';
@@ -92,7 +96,7 @@ class AccountScreen extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: Sw.accent, width: 2),
             ),
-            child: Initials(s.name, size: 88),
+            child: Initials(s.name, size: 88, photo: s.photoPath),
           ),
         ),
         const SizedBox(height: 16),
@@ -365,6 +369,39 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
+  bool _picking = false;
+
+  /// Gallery, then the square cropper (as in evens), then saved at once:
+  /// the photo doesn't wait for "Save".
+  Future<void> _pickPhoto() async {
+    if (_picking) return;
+    _picking = true;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        // Bounded so the cropper gets predictable input.
+        maxWidth: 1080,
+        maxHeight: 1080,
+        imageQuality: 90,
+      );
+      if (picked == null || !mounted) return;
+      // A full-screen dialog, so iOS' edge swipe can't pop it mid-crop.
+      final file = await Navigator.of(context).push<File?>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => AvatarCropScreen(sourceFile: File(picked.path)),
+        ),
+      );
+      if (file == null || !mounted) return;
+      context.act.setPhoto(file.path);
+      toast(context, 'Profile photo updated');
+    } catch (_) {
+      if (mounted) toast(context, 'Couldn\'t open your photos');
+    } finally {
+      _picking = false;
+    }
+  }
+
   void _save() {
     final name = _name.text.trim();
     final email = _email.text.trim();
@@ -407,9 +444,81 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           children: [
                             const SizedBox(height: 8),
                             Center(
-                              child: Initials(
-                                _name.text.isEmpty ? s.name : _name.text,
-                                size: 80,
+                              child: Semantics(
+                                button: true,
+                                label: s.photoPath == null
+                                    ? 'Add a profile photo'
+                                    : 'Change profile photo',
+                                child: PressScale(
+                                  child: GestureDetector(
+                                    onTap: _pickPhoto,
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Initials(
+                                          _name.text.isEmpty
+                                              ? s.name
+                                              : _name.text,
+                                          size: 96,
+                                          photo: s.photoPath,
+                                        ),
+                                        // A camera badge says the photo
+                                        // can be changed.
+                                        Positioned(
+                                          right: -2,
+                                          bottom: -2,
+                                          child: Container(
+                                            width: 34,
+                                            height: 34,
+                                            decoration: BoxDecoration(
+                                              color: Sw.accent,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Sw.bg,
+                                                width: 3,
+                                              ),
+                                            ),
+                                            child: Icon(
+                                              Icons.photo_camera_rounded,
+                                              size: 15,
+                                              color: Sw.onAccent,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton(
+                                    onPressed: _pickPhoto,
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Sw.accentInk,
+                                    ),
+                                    child: Text(
+                                      s.photoPath == null
+                                          ? 'Add a photo'
+                                          : 'Change photo',
+                                    ),
+                                  ),
+                                  if (s.photoPath != null)
+                                    TextButton(
+                                      onPressed: () {
+                                        context.act.setPhoto(null);
+                                        toast(context, 'Photo removed');
+                                      },
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: Sw.text2,
+                                      ),
+                                      child: const Text('Remove'),
+                                    ),
+                                ],
                               ),
                             ),
                             const SizedBox(height: 24),

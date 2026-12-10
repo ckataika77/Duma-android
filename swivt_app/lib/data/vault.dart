@@ -15,6 +15,7 @@ class Vault {
   static const phone = 'session.phone';
   static const name = 'profile.name';
   static const email = 'profile.email';
+  static const photo = 'profile.photo';
   static const language = 'profile.language';
   static const theme = 'app.theme';
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -38,6 +39,9 @@ class AppStore extends ChangeNotifier {
   String phone = '+265 99 123 4567';
   String email = 'thoko.banda@gmail.com';
   DateTime? birthday;
+
+  /// The profile picture, a cropped JPEG in the app's documents folder.
+  String? photoPath;
   final notifyPrefs = <String, bool>{
     'Offers and deals': true,
     'SMS updates': false,
@@ -64,6 +68,10 @@ class AppStore extends ChangeNotifier {
     phone = v[Vault.phone] ?? phone;
     name = v[Vault.name] ?? name;
     email = v[Vault.email] ?? email;
+    final photo = v[Vault.photo];
+    photoPath = photo != null && photo.isNotEmpty && File(photo).existsSync()
+        ? photo
+        : null;
     language = v[Vault.language] ?? language;
   }
 
@@ -75,6 +83,7 @@ class AppStore extends ChangeNotifier {
     Vault.phone: phone,
     Vault.name: name,
     Vault.email: email,
+    Vault.photo: photoPath ?? '',
     Vault.language: language,
   });
 
@@ -127,6 +136,17 @@ class AppStore extends ChangeNotifier {
     this.name = name;
     this.email = email;
     this.birthday = birthday;
+    _saveSession();
+    notifyListeners();
+  }
+
+  /// Sets or clears the profile picture, deleting the one it replaces.
+  void setPhoto(String? path) {
+    final old = photoPath;
+    photoPath = path;
+    if (old != null && old != path) {
+      File(old).delete().catchError((_) => File(old));
+    }
     _saveSession();
     notifyListeners();
   }

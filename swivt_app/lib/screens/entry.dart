@@ -636,7 +636,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 onTap: () => Navigator.pop(c, true),
                 child: Row(
                   children: [
-                    Initials(s.name, size: 40),
+                    Initials(s.name, size: 40, photo: s.photoPath),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

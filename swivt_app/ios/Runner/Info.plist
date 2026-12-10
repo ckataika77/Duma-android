@@ -66,6 +66,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>DumaBuy uses a photo you choose as your profile picture.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>DumaBuy uses your location to place your delivery pin.</string>
 	<key>MapsApiKey</key>

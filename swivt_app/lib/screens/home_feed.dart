@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
+import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 
 import '../data/fake_data.dart';
@@ -312,7 +313,7 @@ class DishRow extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: inset),
         itemCount: items.length,
         separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => _Pick(items[i]),
+        itemBuilder: (_, i) => FadeRise(index: i, child: _Pick(items[i])),
       ),
     );
   }
@@ -488,17 +489,26 @@ class RestaurantTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final fav = context.store.isFavourite(r.id);
     final free = r.deliveryFee == 0;
+    // The card grows into the restaurant page and shrinks back into place
+    // on the way out (evens' OpenContainer).
     return PressScale(
-      child: Material(
-        color: Sw.surface1,
-        shape: RoundedRectangleBorder(
+      child: OpenContainer<void>(
+        transitionDuration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 420),
+        transitionType: ContainerTransitionType.fadeThrough,
+        closedColor: Sw.surface1,
+        openColor: Sw.bg,
+        middleColor: Sw.bg,
+        closedElevation: 0,
+        openElevation: 0,
+        closedShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Sw.rCard - 4),
           side: BorderSide(color: Sw.line),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () =>
-              go(context, RestaurantScreen(restaurant: r, openItem: dish)),
+        openBuilder: (_, _) => RestaurantScreen(restaurant: r, openItem: dish),
+        closedBuilder: (context, open) => InkWell(
+          onTap: open,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

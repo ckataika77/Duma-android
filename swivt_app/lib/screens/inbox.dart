@@ -118,7 +118,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         for (final e in buckets.entries) ...[
                           GroupLabel(e.key),
                           for (final n in e.value) ...[
-                            _NotifRow(n),
+                            FadeRise(
+                              index: list.indexOf(n),
+                              child: _NotifRow(n),
+                            ),
                             const SizedBox(height: 8),
                           ],
                         ],

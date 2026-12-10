@@ -7,6 +7,7 @@ environment:
   sdk: ^3.11.1
 
 dependencies:
+  animations: ^2.2.0
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
@@ -15,7 +16,10 @@ dependencies:
   geolocator: ^14.1.2
   google_fonts: ^8.2.1
   google_maps_flutter: ^2.18.1
+  image: ^4.13.1
+  image_picker: ^1.2.4
   morphnext: ^0.8.0
+  path_provider: ^2.1.6
   qr_flutter: ^4.1.0
 
 dev_dependencies:

@@ -216,9 +216,34 @@ class _LocationPickerScreenState extends State<_LocationPickerScreen> {
       return;
     }
     _touched = true;
+    // The pick is the address: its own name, not what a reverse lookup of
+    // the spot would call it. Settling here stops the camera's idle from
+    // replacing it.
+    _debounce?.cancel();
+    final id = ++_lookupId;
+    final comma = place.detail.indexOf(',');
+    setState(() {
+      _settled = at;
+      _target = at;
+      _looking = false;
+      _place = Place(
+        place.name,
+        comma > 0 ? place.detail.substring(0, comma) : place.detail,
+      );
+    });
     final map = await _map.future;
     if (!mounted) return;
     await map.animateCamera(CameraUpdate.newLatLngZoom(at, _zoom));
+    // Google's area for the spot (a neighbourhood, say) is a better second
+    // line than the search's; the name stays.
+    final looked = await lookUpPlace(at.latitude, at.longitude);
+    // A failed lookup falls back to a default area; keep the search's then.
+    if (!mounted ||
+        id != _lookupId ||
+        looked.area == placeFromGoogle(const []).area) {
+      return;
+    }
+    setState(() => _place = Place(place.name, looked.area));
   }
 
   Future<void> _lookUp(LatLng at) async {
@@ -243,24 +268,34 @@ class _LocationPickerScreenState extends State<_LocationPickerScreen> {
         children: [
           Expanded(
             child: Stack(
+              // The map runs on under the sheet's rounded top corners.
+              clipBehavior: Clip.none,
               children: [
-                Listener(
-                  onPointerDown: (_) => _touched = true,
-                  child: GoogleMap(
-                    initialCameraPosition: CameraPosition(
-                      target: _target,
-                      zoom: _zoom,
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: -_tuck,
+                  child: Listener(
+                    onPointerDown: (_) => _touched = true,
+                    child: GoogleMap(
+                      initialCameraPosition: CameraPosition(
+                        target: _target,
+                        zoom: _zoom,
+                      ),
+                      style: swMapStyle,
+                      onMapCreated: _map.complete,
+                      onCameraMoveStarted: _onMoveStarted,
+                      onCameraMove: (c) => _target = c.target,
+                      onCameraIdle: _onIdle,
+                      myLocationEnabled: _canLocate,
+                      myLocationButtonEnabled: false,
+                      zoomControlsEnabled: false,
+                      mapToolbarEnabled: false,
+                      compassEnabled: true,
+                      // Keeps the camera's centre on the pin, above the tuck.
+                      padding: const EdgeInsets.only(bottom: _tuck),
                     ),
-                    style: swMapStyle,
-                    onMapCreated: _map.complete,
-                    onCameraMoveStarted: _onMoveStarted,
-                    onCameraMove: (c) => _target = c.target,
-                    onCameraIdle: _onIdle,
-                    myLocationEnabled: _canLocate,
-                    myLocationButtonEnabled: false,
-                    zoomControlsEnabled: false,
-                    mapToolbarEnabled: false,
-                    compassEnabled: true,
                   ),
                 ),
                 // The pin stays put, its tip on the centre of the map.
@@ -335,53 +370,116 @@ class _LocationPickerScreenState extends State<_LocationPickerScreen> {
               ],
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(Sw.pad, 18, Sw.pad, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Where should we deliver?', style: T.heading),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Drag the map to put the pin on your door',
-                    style: T.meta,
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 44,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        place?.summary ?? 'Finding the address…',
-                        style: ready ? T.label : T.label.tint(Sw.text3),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SwButton(
-                    'Confirm location',
-                    onPressed: ready
-                        ? () => Navigator.pop(
-                            context,
-                            PickedSpot(_settled!, place),
-                          )
-                        : null,
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _sheet(place, ready),
         ],
       ),
     );
   }
 }
 
+/// How far the map runs under the sheet, so its corners show map.
+const _tuck = 24.0;
+
 extension on _LocationPickerScreenState {
+  /// A fixed sheet: it has the notch of one but can't be dragged or
+  /// dismissed. The address under the pin is the thing it shows off.
+  Widget _sheet(Place? place, bool ready) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Sw.surface1,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: Sw.isDark
+            ? null
+            : const [BoxShadow(color: Color(0x1A000000), blurRadius: 16)],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Sw.text4,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Where should we deliver?', style: T.heading),
+              const SizedBox(height: 4),
+              Text('Move the map to put the pin on your door', style: T.meta),
+              const SizedBox(height: 16),
+              // The address under the pin, dimmed while a new one loads.
+              AnimatedOpacity(
+                duration: Sw.fast,
+                opacity: ready ? 1 : 0.55,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Sw.surface2,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Sw.accentSoft,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.location_on_rounded,
+                          size: 20,
+                          color: Sw.accentInk,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              place?.line ?? 'Finding the address',
+                              style: T.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              place?.area ?? ' ',
+                              style: T.meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SwButton(
+                'Deliver here',
+                onPressed: ready
+                    ? () =>
+                          Navigator.pop(context, PickedSpot(_settled!, place!))
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _searchBox() {
     return Material(
       color: Sw.surface1,
@@ -395,11 +493,20 @@ extension on _LocationPickerScreenState {
         textInputAction: TextInputAction.search,
         style: T.label.regular,
         decoration: InputDecoration(
-          hintText: 'Search a street, area or place',
+          hintText: 'Search a place or street',
           hintStyle: T.small,
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-          prefixIcon: Icon(Icons.search_rounded, color: Sw.text3),
+          contentPadding: const EdgeInsets.fromLTRB(0, 14, 16, 14),
+          // A snug icon slot, so the text gets the width.
+          prefixIcon: Padding(
+            padding: const EdgeInsets.only(left: 16, right: 8),
+            child: Icon(Icons.search_rounded, size: 20, color: Sw.text3),
+          ),
+          prefixIconConstraints: const BoxConstraints(minHeight: 20),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 44,
+            minHeight: 44,
+          ),
           suffixIcon: _searching
               ? Padding(
                   padding: const EdgeInsets.all(14),
@@ -427,9 +534,11 @@ extension on _LocationPickerScreenState {
   }
 
   Widget _results() {
+    // A step lighter than the search box, so the list doesn't melt into it
+    // or the map.
     return Material(
-      color: Sw.surface1,
-      elevation: 4,
+      color: Sw.surface2,
+      elevation: 8,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: Column(
