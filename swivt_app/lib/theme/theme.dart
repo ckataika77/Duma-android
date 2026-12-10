@@ -28,17 +28,19 @@ class Palette {
   /// The colour hairlines and glass are made of: white on dark, black on light.
   final Color ink;
 
-  // Warm darks (evens). Greys lean warm; never swap in neutral grey.
+  // Lake darks, from malawi-jobs: Material's Vibrant dark scheme for the
+  // seed #86D1EA (surface, containers, on-surface, outlines). Deep blue-teal
+  // instead of near-black, with the orange accent kept on top.
   static const dark = Palette(
     brightness: Brightness.dark,
-    bg: Color(0xFF0B0B0A),
-    surface1: Color(0xFF161613),
-    surface2: Color(0xFF1F1F1B),
-    surface3: Color(0xFF28281F),
-    text: Color(0xFFFAFAF7),
-    text2: Color(0xFF9D9D94),
-    text3: Color(0xFF5E5E55),
-    text4: Color(0xFF36362F),
+    bg: Color(0xFF0A1519),
+    surface1: Color(0xFF162125),
+    surface2: Color(0xFF202C30),
+    surface3: Color(0xFF2B363B),
+    text: Color(0xFFD8E4EA),
+    text2: Color(0xFFB9C9D0),
+    text3: Color(0xFF849399),
+    text4: Color(0xFF3A494F),
     success: Color(0xFF5CC689),
     danger: Color(0xFFFF6B5C),
     star: Color(0xFFFFB951),

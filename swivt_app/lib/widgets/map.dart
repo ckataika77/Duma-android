@@ -568,12 +568,12 @@ const _lightStyle = '''
 
 const _darkStyle = '''
 [
-  {"elementType": "geometry", "stylers": [{"color": "#2a2825"}]},
-  {"elementType": "labels.text.fill", "stylers": [{"color": "#a8a49c"}]},
-  {"elementType": "labels.text.stroke", "stylers": [{"color": "#1c1b19"}]},
+  {"elementType": "geometry", "stylers": [{"color": "#162125"}]},
+  {"elementType": "labels.text.fill", "stylers": [{"color": "#b9c9d0"}]},
+  {"elementType": "labels.text.stroke", "stylers": [{"color": "#0a1519"}]},
   {"elementType": "labels.icon", "stylers": [{"visibility": "off"}]},
-  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#45413b"}]},
-  {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "#171a1c"}]},
+  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#2b363b"}]},
+  {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "#0a1519"}]},
   {"featureType": "transit", "stylers": [{"visibility": "off"}]}
 ]
 ''';
