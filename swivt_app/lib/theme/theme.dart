@@ -69,7 +69,7 @@ class Palette {
 /// The structure is the evens design language (docs/design-language.md in
 /// evens_app): warm canvas, one accent used sparingly, fully round pills,
 /// cards lit from above, hairlines made of the ink colour at low alpha.
-/// The colour and type are Swivt's brand: Swivt Orange with black on it, and
+/// The colour and type are Swivt's brand: DumaBuy Orange with black on it, and
 /// Poppins, always upright (only the wordmark slants).
 ///
 /// Colours are getters over the active [Palette] ([use] switches it), so they
@@ -93,9 +93,9 @@ class Sw {
   static Color get text3 => _p.text3;
   static Color get text4 => _p.text4;
 
-  // Swivt Orange. Primary action, active nav, selection, the route.
+  // DumaBuy orange. Primary action, active nav, selection, the route.
   // Black on orange, per the brand, in both themes.
-  static const accent = Color(0xFFF89A1C);
+  static const accent = Color(0xFFF58020); // DumaBuy orange
   static const onAccent = Color(0xFF000000);
   // Orange as text or a small icon. On the light canvas the brand orange
   // is too faint to read (2:1), so ink drops to a burnt orange (5.4:1).

@@ -170,7 +170,7 @@ class PaymentsScreen extends StatelessWidget {
                           0,
                         ),
                         child: Text(
-                          'Your Swivt wallet and cash on delivery are always available at checkout.',
+                          'Your DumaBuy wallet and cash on delivery are always available at checkout.',
                           style: T.meta,
                         ),
                       ),
@@ -236,11 +236,7 @@ class _MethodCard extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Remove',
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              size: 20,
-              color: Sw.text2,
-            ),
+            icon: Icon(Icons.delete_outline_rounded, size: 20, color: Sw.text2),
             onPressed: () async {
               final ok = await confirmAction(
                 context,

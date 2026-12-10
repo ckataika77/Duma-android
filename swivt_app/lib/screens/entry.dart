@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_signin_button/flutter_signin_button.dart';
 
+import '../data/trip.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import '../theme/theme.dart';
@@ -280,7 +281,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ),
         ],
       ),
-      1 => const MapArt(progress: 0.55),
+      // A picture inside a swipeable slide, so it stays still.
+      1 => const MapArt(progress: 0.55, home: homePin, interactive: false),
       _ => Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -601,7 +603,7 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               Text('Choose an account', style: T.heading),
               const SizedBox(height: 4),
-              Text('to continue to Swivt', style: T.meta),
+              Text('to continue to DumaBuy', style: T.meta),
               const SizedBox(height: 16),
               SwCard(
                 onTap: () => Navigator.pop(c, true),
@@ -964,8 +966,6 @@ class LocationScreen extends StatefulWidget {
 }
 
 class _LocationScreenState extends State<LocationScreen> {
-  bool _locating = false;
-
   void _enter() {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const ShellScreen()),
@@ -973,12 +973,10 @@ class _LocationScreenState extends State<LocationScreen> {
     );
   }
 
-  Future<void> _locate() async {
-    setState(() => _locating = true);
-    await Future.delayed(const Duration(milliseconds: 1400));
-    if (!mounted) return;
-    context.act.selectAddress('home');
-    toast(context, 'Found you in Area 47, Sector 3');
+  Future<void> _addAddress() async {
+    final a = await showAddressSheet(context);
+    if (a == null || !mounted) return;
+    context.act.selectAddress(a.id);
     _enter();
   }
 
@@ -1009,17 +1007,13 @@ class _LocationScreenState extends State<LocationScreen> {
               SwButton(
                 'Use my current location',
                 icon: Icons.my_location_rounded,
-                loading: _locating,
-                onPressed: _locate,
+                onPressed: _addAddress,
               ),
               const SizedBox(height: 10),
               SwButton(
                 'Enter an address',
                 kind: BtnKind.secondary,
-                onPressed: () async {
-                  final a = await showAddressSheet(context);
-                  if (a != null && mounted) _enter();
-                },
+                onPressed: _addAddress,
               ),
               const SizedBox(height: 16),
             ],

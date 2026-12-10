@@ -226,7 +226,10 @@ class AccountScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Center(
-          child: Text('Swivt 1.0.0 · UI preview with demo data', style: T.meta),
+          child: Text(
+            'DumaBuy 1.0.0 · UI preview with demo data',
+            style: T.meta,
+          ),
         ),
       ],
     );
@@ -599,7 +602,7 @@ class LegalScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Draft placeholder. The final terms come from Swivt\'s legal team.',
+                          'Draft placeholder. The final terms come from DumaBuy\'s legal team.',
                           style: T.meta,
                         ),
                         const SizedBox(height: 20),
@@ -609,7 +612,7 @@ class LegalScreen extends StatelessWidget {
                         ),
                         section(
                           'Cancellations and refunds',
-                          'You can cancel for free until the restaurant accepts. Refunds for problems with an order go to your Swivt wallet.',
+                          'You can cancel for free until the restaurant accepts. Refunds for problems with an order go to your DumaBuy wallet.',
                         ),
                         section(
                           'Your data',

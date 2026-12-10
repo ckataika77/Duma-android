@@ -1,0 +1,491 @@
+import 'dart:math' as math;
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+import '../data/geocode.dart';
+import '../data/locate.dart';
+import '../data/place.dart';
+import '../data/trip.dart';
+import '../theme/theme.dart';
+import '../widgets/map.dart';
+import '../widgets/ui.dart';
+
+/// A spot chosen on the map.
+class PickedSpot {
+  const PickedSpot(this.at, this.place);
+  final LatLng at;
+  final Place place;
+}
+
+/// Full-screen map: drag it under the pin, then confirm. Returns null if the
+/// user backs out.
+///
+/// Opens at [initial], or else where the phone is.
+Future<PickedSpot?> pickLocation(BuildContext context, {LatLng? initial}) {
+  return Navigator.of(context).push<PickedSpot>(
+    MaterialPageRoute(builder: (_) => _LocationPickerScreen(initial)),
+  );
+}
+
+/// Close enough to see the street, wide enough to see where it is. SkyERide's
+/// pin picker opens at the same span.
+const _zoom = 16.0;
+
+/// Groups one search's calls for Google's billing.
+String _newSession() =>
+    '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 32)}';
+
+// Below about 2 m the camera is only settling, not being dragged.
+const _moveThreshold = 0.00002;
+
+bool _moved(LatLng a, LatLng b) =>
+    (a.latitude - b.latitude).abs() > _moveThreshold ||
+    (a.longitude - b.longitude).abs() > _moveThreshold;
+
+class _LocationPickerScreen extends StatefulWidget {
+  const _LocationPickerScreen(this.initial);
+  final LatLng? initial;
+
+  @override
+  State<_LocationPickerScreen> createState() => _LocationPickerScreenState();
+}
+
+class _LocationPickerScreenState extends State<_LocationPickerScreen> {
+  final _map = Completer<GoogleMapController>();
+  late LatLng _target = widget.initial ?? homePin;
+
+  /// The spot [_place] describes, or is being looked up for.
+  LatLng? _settled;
+  Place? _place;
+
+  /// Looking up the address for where the pin now is.
+  bool _looking = false;
+  bool _dragging = false;
+  bool _locating = false;
+  bool _canLocate = false;
+  Timer? _debounce;
+
+  /// Only the latest lookup may answer; replies can arrive out of order.
+  int _lookupId = 0;
+
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  List<Suggestion> _found = const [];
+  String _session = _newSession();
+  bool _searching = false;
+  Timer? _searchTimer;
+  int _searchId = 0;
+
+  /// Set once the user touches the map, so a late GPS fix doesn't pull it
+  /// away from where they dragged it.
+  bool _touched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initial == null) {
+      _goToMe();
+    } else {
+      _checkPermission();
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchTimer?.cancel();
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkPermission() async {
+    final p = await Geolocator.checkPermission();
+    if (mounted) {
+      setState(
+        () => _canLocate =
+            p == LocationPermission.always ||
+            p == LocationPermission.whileInUse,
+      );
+    }
+  }
+
+  /// Moves the map to the phone: at once to where it last was, then to a
+  /// fresh fix when one arrives.
+  Future<void> _goToMe() async {
+    setState(() {
+      _locating = true;
+      _touched = false;
+    });
+    String? problem;
+    try {
+      if (!await allowLocation()) {
+        problem = 'Turn on location access, or drag the map to your spot';
+      } else {
+        if (mounted) setState(() => _canLocate = true);
+        final last = await lastPosition();
+        if (last != null) await _show(last);
+        final fresh = await freshPosition();
+        if (fresh != null) await _show(fresh);
+        if (last == null && fresh == null) {
+          problem = 'Couldn\'t find you. Drag the map to your spot';
+        }
+      }
+    } catch (_) {
+      problem = 'Couldn\'t find you. Drag the map to your spot';
+    }
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (problem != null) toast(context, problem);
+  }
+
+  Future<void> _show(LatLng at) async {
+    final map = await _map.future;
+    if (!mounted || _touched) return;
+    await map.animateCamera(CameraUpdate.newLatLngZoom(at, _zoom));
+  }
+
+  void _onMoveStarted() {
+    _debounce?.cancel();
+    setState(() => _dragging = true);
+  }
+
+  void _onIdle() {
+    final target = _target;
+    final settled = _settled;
+    if (settled != null && !_moved(settled, target)) {
+      setState(() => _dragging = false);
+      return;
+    }
+    _settled = target;
+    _lookupId++;
+    _debounce?.cancel();
+    setState(() {
+      _dragging = false;
+      _looking = true;
+    });
+    _debounce = Timer(const Duration(milliseconds: 250), () => _lookUp(target));
+  }
+
+  /// Suggests places as the user types, once typing pauses briefly.
+  void _onSearchChanged(String text) {
+    _searchTimer?.cancel();
+    if (text.trim().length < 2) {
+      _searchId++;
+      setState(() {
+        _found = const [];
+        _searching = false;
+      });
+      return;
+    }
+    _searchTimer = Timer(const Duration(milliseconds: 350), _runSearch);
+  }
+
+  Future<void> _runSearch() async {
+    _searchTimer?.cancel();
+    final text = _search.text.trim();
+    if (text.length < 2) return;
+    final id = ++_searchId;
+    setState(() => _searching = true);
+    final found = await suggestPlaces(text, session: _session, near: _target);
+    if (!mounted || id != _searchId) return;
+    setState(() {
+      _searching = false;
+      _found = found;
+    });
+  }
+
+  Future<void> _goToFound(Suggestion place) async {
+    _searchFocus.unfocus();
+    _searchId++;
+    setState(() {
+      _found = const [];
+      _searching = true;
+      _search.text = place.name;
+    });
+    final at = await placeLocation(place.id, session: _session);
+    // The session ends with the pick; the next search starts a new one.
+    _session = _newSession();
+    if (!mounted) return;
+    setState(() => _searching = false);
+    if (at == null) {
+      toast(context, 'Couldn\'t open that place. Try again');
+      return;
+    }
+    _touched = true;
+    final map = await _map.future;
+    if (!mounted) return;
+    await map.animateCamera(CameraUpdate.newLatLngZoom(at, _zoom));
+  }
+
+  Future<void> _lookUp(LatLng at) async {
+    final id = ++_lookupId;
+    final place = await lookUpPlace(at.latitude, at.longitude);
+    if (mounted && id == _lookupId) {
+      setState(() {
+        _place = place;
+        _looking = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final place = _place;
+    final ready = place != null && !_dragging && !_looking;
+    // The last address stays up, dimmed, until the new one arrives.
+
+    return Scaffold(
+      body: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              children: [
+                Listener(
+                  onPointerDown: (_) => _touched = true,
+                  child: GoogleMap(
+                    initialCameraPosition: CameraPosition(
+                      target: _target,
+                      zoom: _zoom,
+                    ),
+                    style: swMapStyle,
+                    onMapCreated: _map.complete,
+                    onCameraMoveStarted: _onMoveStarted,
+                    onCameraMove: (c) => _target = c.target,
+                    onCameraIdle: _onIdle,
+                    myLocationEnabled: _canLocate,
+                    myLocationButtonEnabled: false,
+                    zoomControlsEnabled: false,
+                    mapToolbarEnabled: false,
+                    compassEnabled: true,
+                  ),
+                ),
+                // The pin stays put, its tip on the centre of the map.
+                IgnorePointer(
+                  child: Center(
+                    child: Stack(
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
+                      children: [
+                        // The exact spot, so a small pin still aims well.
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: Sw.onAccent,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.5),
+                          ),
+                        ),
+                        // Lifts while the map moves, and drops when it stops.
+                        AnimatedSlide(
+                          duration: const Duration(milliseconds: 150),
+                          offset: Offset(0, _dragging ? -0.68 : -0.5),
+                          child: Icon(
+                            Icons.location_on_rounded,
+                            size: 36,
+                            color: Sw.accent,
+                            shadows: const [
+                              Shadow(color: Colors.black38, blurRadius: 6),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  top: MediaQuery.paddingOf(context).top + 8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          _MapButton(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: 'Back',
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(child: _searchBox()),
+                        ],
+                      ),
+                      if (_found.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        _results(),
+                      ],
+                    ],
+                  ),
+                ),
+                Positioned(
+                  right: 16,
+                  bottom: 16,
+                  child: _MapButton(
+                    icon: Icons.my_location_rounded,
+                    tooltip: 'Use my current location',
+                    busy: _locating,
+                    onPressed: _goToMe,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Sw.pad, 18, Sw.pad, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Where should we deliver?', style: T.heading),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Drag the map to put the pin on your door',
+                    style: T.meta,
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 44,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        place?.summary ?? 'Finding the address…',
+                        style: ready ? T.label : T.label.tint(Sw.text3),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SwButton(
+                    'Confirm location',
+                    onPressed: ready
+                        ? () => Navigator.pop(
+                            context,
+                            PickedSpot(_settled!, place),
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+extension on _LocationPickerScreenState {
+  Widget _searchBox() {
+    return Material(
+      color: Sw.surface1,
+      elevation: 4,
+      shape: StadiumBorder(side: BorderSide(color: Sw.line)),
+      child: TextField(
+        controller: _search,
+        focusNode: _searchFocus,
+        onChanged: _onSearchChanged,
+        onSubmitted: (_) => _runSearch(),
+        textInputAction: TextInputAction.search,
+        style: T.label.regular,
+        decoration: InputDecoration(
+          hintText: 'Search a street, area or place',
+          hintStyle: T.small,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+          prefixIcon: Icon(Icons.search_rounded, color: Sw.text3),
+          suffixIcon: _searching
+              ? Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Sw.accent,
+                    ),
+                  ),
+                )
+              : _search.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear',
+                  icon: Icon(Icons.close_rounded, color: Sw.text3),
+                  onPressed: () {
+                    _search.clear();
+                    _onSearchChanged('');
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _results() {
+    return Material(
+      color: Sw.surface1,
+      elevation: 4,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final f in _found.take(5))
+            ListTile(
+              leading: Icon(Icons.location_on_outlined, color: Sw.text2),
+              title: Text(f.name, style: T.label),
+              subtitle: f.detail.isEmpty
+                  ? null
+                  : Text(
+                      f.detail,
+                      style: T.meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              onTap: () => _goToFound(f),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MapButton extends StatelessWidget {
+  const _MapButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.busy = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Sw.surface1,
+      shape: CircleBorder(side: BorderSide(color: Sw.line)),
+      elevation: 4,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: busy ? null : onPressed,
+        icon: busy
+            ? SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Sw.accent,
+                ),
+              )
+            : Icon(icon, color: Sw.text),
+      ),
+    );
+  }
+}

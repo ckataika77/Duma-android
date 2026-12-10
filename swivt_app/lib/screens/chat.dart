@@ -394,7 +394,7 @@ class SupportScreen extends StatelessWidget {
                 context,
                 const ChatScreen(
                   threadId: 'support',
-                  title: 'Swivt support',
+                  title: 'DumaBuy support',
                   subtitle: 'Usually replies in 5 minutes',
                 ),
               ),

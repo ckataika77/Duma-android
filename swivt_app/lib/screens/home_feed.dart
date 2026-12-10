@@ -20,7 +20,7 @@ import 'restaurant.dart';
 /// Which picture sits behind each promo. The feast is the one hero shot;
 /// the others reuse the food photos.
 Widget _promoPicture(Coupon c, int i) => switch (c.code) {
-  'SWIVT20' => Image.asset(
+  'DUMA20' => Image.asset(
     'assets/promo/feast.jpg',
     fit: BoxFit.cover,
     cacheWidth: 1000,

@@ -103,7 +103,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Checked by Swivt', style: T.heading),
+              Text('Checked by DumaBuy', style: T.heading),
               const SizedBox(height: 16),
               InfoRow('Business registration', 'Verified'),
               InfoRow('Food handling certificate', 'Valid to Aug 2027'),

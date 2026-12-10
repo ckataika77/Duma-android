@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../data/store.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
+import '../widgets/slide_confirm.dart';
 import '../widgets/ui.dart';
 import 'addresses.dart';
 import 'entry.dart';
@@ -81,7 +82,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 subtitle: p.method.mobileMoney
                     ? 'Approve with your PIN on ${p.number}'
                     : '${p.detail} · Expires 08/28',
-                selected: p.method == _pay &&
+                selected:
+                    p.method == _pay &&
                     (!p.method.mobileMoney || p.number == _payNumber),
                 onTap: () => Navigator.pop(c, p),
               ),
@@ -498,10 +500,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
           ),
           BottomCta(
-            child: SwButton(
-              'Place order · ${mk(due)}',
+            child: SlideToConfirm(
+              label: 'Slide to order · ${mk(due)}',
               loading: _placing,
-              onPressed: s.signedIn ? _place : null,
+              onConfirmed: s.signedIn ? _place : null,
             ),
           ),
         ],

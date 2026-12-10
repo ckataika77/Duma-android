@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/locate.dart';
+import '../data/fake_data.dart';
 import '../data/store.dart';
 import '../theme/theme.dart';
 import 'account.dart';
@@ -31,6 +33,28 @@ class ShellScreen extends StatefulWidget {
 class ShellScreenState extends State<ShellScreen> {
   late int tab = widget.initialTab.clamp(0, _tabs.length - 1);
 
+  @override
+  void initState() {
+    super.initState();
+    _deliverToWhereIAm();
+  }
+
+  /// Swaps the demo address for where the phone actually is. An address the
+  /// user chose themselves is left alone.
+  Future<void> _deliverToWhereIAm() async {
+    try {
+      final here = await addressHere();
+      if (here == null ||
+          !mounted ||
+          context.store.selectedAddressId != seedAddresses.first.id) {
+        return;
+      }
+      context.act.saveAddress(here);
+    } catch (_) {
+      // No location, no change: the saved addresses still work.
+    }
+  }
+
   /// Tab 0 is Home, 1 Orders, 2 Offers, 3 Account.
   void goTab(int i) => setState(() => tab = i);
 
@@ -49,7 +73,7 @@ class ShellScreenState extends State<ShellScreen> {
     }
     final leave = await confirmAction(
       context,
-      title: 'Leave Swivt?',
+      title: 'Leave DumaBuy?',
       body:
           'Your cart and any order you\'re tracking stay here for when you come back.',
       confirmLabel: 'Leave',

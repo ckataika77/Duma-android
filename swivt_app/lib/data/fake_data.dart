@@ -1,3 +1,4 @@
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:flutter/material.dart';
 
 import 'models.dart';
@@ -902,7 +903,7 @@ List<Coupon> buildCoupons() {
   final now = DateTime.now();
   return [
     Coupon(
-      code: 'SWIVT20',
+      code: 'DUMA20',
       title: '20% off your order, up to MK 5,000',
       type: CouponType.percent,
       value: 20,
@@ -958,12 +959,14 @@ const seedAddresses = <Address>[
     line: 'Plot 47/3/221, near St. Peter\'s school',
     area: 'Area 47',
     note: 'Green gate, ask the guard',
+    at: LatLng(-13.95846, 33.75568),
   ),
   Address(
     id: 'work',
     label: 'Work',
     line: 'Capital Hill, Block B, 3rd floor',
     area: 'City Centre',
+    at: LatLng(-13.9505, 33.7870),
   ),
 ];
 
@@ -982,7 +985,7 @@ const faqs = <Faq>[
   ),
   Faq(
     'Something is missing from my order',
-    'Open the order, tap Report a problem and choose the missing items. Refunds go to your Swivt wallet, usually within 15 minutes.',
+    'Open the order, tap Report a problem and choose the missing items. Refunds go to your DumaBuy wallet, usually within 15 minutes.',
   ),
   Faq(
     'How do points work?',

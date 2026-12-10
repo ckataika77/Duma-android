@@ -1,42 +1,48 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../data/routes.dart';
+import '../data/geocode.dart';
+import '../data/store.dart';
+import '../data/trip.dart';
 import '../theme/theme.dart';
 
-/// A real map of the demo trip in Lilongwe.
+/// A live Google map of a delivery: the rider's ride to the kitchen, then on
+/// to [home] along real roads.
 ///
-/// Tiles are OpenStreetMap's standard tiles (free, no key), recoloured to
-/// sit in the theme: muted in light mode, a warm dark grey in dark mode.
-/// flutter_map keeps the tiles it has shown in its built-in cache, so a map
-/// seen once still draws offline.
-///
-/// OSM's tile servers are for light use only. Before launch, point
-/// [_tileUrl] at a provider with a free tier and a key (MapTiler, Stadia) or
-/// at our own tiles, and keep the attribution.
-///
-/// [progress] runs 0 to 1 along the current leg and places the rider dot;
-/// while [pickupLeg] the lit route is the ride to the kitchen, otherwise the
-/// ride to the customer. [pinOnly] shows just the delivery address.
+/// [home] defaults to the selected delivery address. [progress] runs 0 to 1
+/// along the current leg and places the rider's bike; while [pickupLeg] the
+/// lit route is the ride to the kitchen, otherwise the ride to the customer.
+/// [pinOnly] shows just the address. With [interactive] on, the map pans,
+/// zooms and rotates, and a button frames the trip again.
+/// The closest the trip map frames itself: a few streets around the route.
+const _maxFitZoom = 15.5;
+
 class MapArt extends StatelessWidget {
   const MapArt({
     super.key,
     this.progress,
     this.height,
+    this.home,
     this.pinOnly = false,
     this.pickupLeg = false,
+    this.interactive = true,
   });
 
   final double? progress;
   final double? height;
+  final LatLng? home;
   final bool pinOnly;
   final bool pickupLeg;
+  final bool interactive;
 
   @override
   Widget build(BuildContext context) {
+    final home = this.home ?? context.store.address?.at ?? homePin;
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -44,144 +50,370 @@ class MapArt extends StatelessWidget {
         tween: Tween(end: progress ?? 0),
         duration: const Duration(milliseconds: 950),
         builder: (context, p, _) => _SwMap(
+          trip: tripFor(home),
           progress: progress == null ? null : p,
           pinOnly: pinOnly,
           pickupLeg: pickupLeg,
+          interactive: interactive,
         ),
       ),
     );
   }
 }
 
-class _SwMap extends StatelessWidget {
+class _SwMap extends StatefulWidget {
   const _SwMap({
+    required this.trip,
     required this.progress,
     required this.pinOnly,
     required this.pickupLeg,
+    required this.interactive,
   });
 
+  final Trip trip;
   final double? progress;
   final bool pinOnly;
   final bool pickupLeg;
+  final bool interactive;
 
-  static const _attribution = '© OpenStreetMap contributors';
-  static const _tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  @override
+  State<_SwMap> createState() => _SwMapState();
+}
 
-  // Grey, inverted and warmed, so land is dark, roads darker and labels
-  // light, close to the app's canvas.
-  static const _darkTiles = ColorFilter.matrix([
-    -0.159, -0.536, -0.054, 0, 208, //
-    -0.159, -0.536, -0.054, 0, 206, //
-    -0.159, -0.536, -0.054, 0, 201, //
-    0, 0, 0, 1, 0,
-  ]);
+class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
+  /// Fills the route with orange from end to end, then starts again, while
+  /// the order waits for its rider. SkyERide's ride preview does the same.
+  late final _reveal = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2500),
+  );
 
-  // OSM's own colours at 45% saturation, so the route stays the loudest line.
-  static const _lightTiles = ColorFilter.matrix([
-    0.567, 0.393, 0.040, 0, 0, //
-    0.117, 0.843, 0.040, 0, 0, //
-    0.117, 0.393, 0.490, 0, 0, //
-    0, 0, 0, 1, 0,
-  ]);
+  GoogleMapController? _controller;
+  _Icons? _icons;
+  bool? _iconsDark;
+
+  /// The two legs, straight lines until the roads arrive.
+  late Road _toKitchen;
+  late Road _toHome;
+
+  /// Set once the user moves the map; until then it keeps the trip framed.
+  bool _touched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _route();
+  }
+
+  @override
+  void dispose() {
+    _reveal.dispose();
+    super.dispose();
+  }
+
+  /// The reveal runs only while nothing is moving yet, and not for people who
+  /// asked for less motion.
+  void _syncReveal() {
+    final run =
+        !widget.pinOnly &&
+        (widget.progress ?? 0) == 0 &&
+        widget.interactive &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (run && !_reveal.isAnimating) {
+      _reveal.repeat();
+    } else if (!run && _reveal.isAnimating) {
+      _reveal.stop();
+      _reveal.value = 0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _loadIcons();
+  }
+
+  @override
+  void didUpdateWidget(_SwMap old) {
+    super.didUpdateWidget(old);
+    _loadIcons();
+    if (old.trip.home != widget.trip.home) {
+      _touched = false;
+      _route();
+    } else if (old.pickupLeg != widget.pickupLeg ||
+        old.pinOnly != widget.pinOnly) {
+      _fit();
+    }
+  }
+
+  /// Draws straight lines at once, then swaps in the roads.
+  Future<void> _route() async {
+    final t = widget.trip;
+    _toKitchen = Road(straightLine(t.riderStart, t.kitchen), estimate: true);
+    _toHome = Road(straightLine(t.kitchen, t.home), estimate: true);
+    if (widget.pinOnly) return;
+    final roads = await Future.wait([
+      roadBetween(t.riderStart, t.kitchen),
+      roadBetween(t.kitchen, t.home),
+    ]);
+    if (!mounted || widget.trip.home != t.home) return;
+    setState(() {
+      _toKitchen = roads[0];
+      _toHome = roads[1];
+    });
+    if (!_touched) _fit();
+  }
+
+  /// Markers are bitmaps, so they are redrawn when the theme flips.
+  Future<void> _loadIcons() async {
+    final dark = Sw.isDark;
+    if (_iconsDark == dark) return;
+    _iconsDark = dark;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final icons = _Icons(
+      kitchen: await _pinBitmap(Icons.storefront_rounded, ratio),
+      home: await _pinBitmap(Icons.home_rounded, ratio, lit: true),
+      riderEast: await _riderBitmap(ratio),
+      riderWest: await _riderBitmap(ratio, west: true),
+    );
+    if (mounted) setState(() => _icons = icons);
+  }
+
+  /// Frames the whole trip, or the address alone.
+  Future<void> _fit({bool animate = false}) async {
+    final controller = _controller;
+    if (controller == null) return;
+    final CameraUpdate update;
+    if (widget.pinOnly) {
+      update = CameraUpdate.newLatLngZoom(widget.trip.home, 15);
+    } else {
+      final points = widget.pickupLeg
+          ? [..._toKitchen.points, widget.trip.home]
+          : _toHome.points;
+      final lats = points.map((p) => p.latitude);
+      final lngs = points.map((p) => p.longitude);
+      update = CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+          southwest: LatLng(lats.reduce(math.min), lngs.reduce(math.min)),
+          northeast: LatLng(lats.reduce(math.max), lngs.reduce(math.max)),
+        ),
+        64,
+      );
+    }
+    animate
+        ? await controller.animateCamera(update)
+        : await controller.moveCamera(update);
+    // A short trip would otherwise fill the screen with a few houses.
+    if (!widget.pinOnly && await controller.getZoomLevel() > _maxFitZoom) {
+      await controller.moveCamera(CameraUpdate.zoomTo(_maxFitZoom));
+    }
+  }
+
+  Polyline _line(String id, Road road, Color color, int width, int z) {
+    return Polyline(
+      polylineId: PolylineId(id),
+      points: road.points,
+      width: width,
+      color: color,
+      zIndex: z,
+      startCap: Cap.roundCap,
+      endCap: Cap.roundCap,
+      jointType: JointType.round,
+      // A straight line is a guess, not a road, so it says so.
+      patterns: road.estimate
+          ? [PatternItem.dash(18), PatternItem.gap(10)]
+          : const [],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final dark = Sw.isDark;
-    final style = dark ? 'dark' : 'light';
-    final leg = pickupLeg ? pickupRoute : dropRoute;
-    final rider = progress == null ? null : _along(leg, progress!);
-    final fit = pinOnly
+    // Not from build itself: stopping resets the value, which rebuilds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncReveal();
+    });
+    return AnimatedBuilder(
+      animation: _reveal,
+      builder: (context, _) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
+    final progress = widget.progress;
+    final pinOnly = widget.pinOnly;
+    final trip = widget.trip;
+    final leg = widget.pickupLeg ? _toKitchen : _toHome;
+    final line = leg.points;
+    final rider = progress == null ? null : _along(line, progress);
+    // The bike faces the way it's going, judged a little way down the road.
+    final west =
+        progress != null &&
+        _along(line, math.min(progress + 0.03, 1)).longitude <
+            _along(line, math.max(math.min(progress, 0.97), 0)).longitude;
+    final icons = _icons;
+    final interactive = widget.interactive;
+
+    final map = GoogleMap(
+      initialCameraPosition: CameraPosition(target: trip.home, zoom: 15),
+      onMapCreated: (controller) {
+        _controller = controller;
+        // The map needs a size before it can fit bounds.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _fit();
+        });
+      },
+      style: swMapStyle,
+      // Room for the controls that float over the top of the map.
+      padding: pinOnly ? EdgeInsets.zero : const EdgeInsets.only(top: 60),
+      // The map takes every drag it gets, rather than the page scrolling.
+      gestureRecognizers: interactive
+          ? {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)}
+          : const {},
+      compassEnabled: interactive,
+      mapToolbarEnabled: false,
+      myLocationButtonEnabled: false,
+      zoomControlsEnabled: false,
+      rotateGesturesEnabled: interactive,
+      scrollGesturesEnabled: interactive,
+      tiltGesturesEnabled: interactive,
+      zoomGesturesEnabled: interactive,
+      polylines: {
+        if (!pinOnly) ...[
+          // The leg not being ridden waits, unlit.
+          _line(
+            'waiting',
+            widget.pickupLeg ? _toHome : _toKitchen,
+            Sw.text3.withValues(alpha: 0.6),
+            4,
+            0,
+          ),
+          // While the reveal runs, the road is grey and the fill is orange.
+          _line(
+            'leg',
+            leg,
+            _reveal.isAnimating ? Sw.text3.withValues(alpha: 0.7) : Sw.accent,
+            5,
+            1,
+          ),
+          // 0 to 0.8 of each loop fills the line; the rest holds it full.
+          if (_reveal.isAnimating && _reveal.value > 0.02)
+            _line(
+              'reveal',
+              Road(
+                _upTo(line, math.min(_reveal.value / 0.8, 1)),
+                estimate: leg.estimate,
+              ),
+              Sw.accent,
+              5,
+              2,
+            ),
+          if (progress != null && progress > 0)
+            _line(
+              'ridden',
+              Road(_upTo(line, progress), estimate: leg.estimate),
+              Sw.text3,
+              5,
+              2,
+            ),
+        ],
+      },
+      markers: {
+        if (icons != null) ...[
+          if (!pinOnly) _marker('kitchen', _toHome.points.first, icons.kitchen),
+          _marker('home', trip.home, icons.home, z: 1),
+          if (rider != null)
+            _marker(
+              'rider',
+              rider,
+              west ? icons.riderWest : icons.riderEast,
+              z: 2,
+            ),
+        ],
+      },
+    );
+
+    final label = _distanceLeft(leg, progress);
+    final chip = label == null || pinOnly
         ? null
-        : CameraFit.coordinates(
-            coordinates: pickupLeg ? [...pickupRoute, homePin] : dropRoute,
-            padding: const EdgeInsets.fromLTRB(36, 96, 36, 64),
+        : Positioned(
+            left: 12,
+            bottom: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Sw.surface1,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Sw.line),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black26, blurRadius: 8),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.route_rounded, size: 16, color: Sw.accent),
+                  const SizedBox(width: 6),
+                  Text(label, style: T.meta.medium.tint(Sw.text)),
+                ],
+              ),
+            ),
           );
 
-    return FlutterMap(
-      // A new key per theme, so the tiles swap style when the theme flips.
-      key: ValueKey(style),
-      options: MapOptions(
-        initialCenter: homePin,
-        initialZoom: 15,
-        initialCameraFit: fit,
-        backgroundColor: Sw.bg,
-        interactionOptions: const InteractionOptions(
-          flags: InteractiveFlag.none,
-        ),
-      ),
+    if (!interactive) return map;
+    return Stack(
       children: [
-        ColorFiltered(
-          colorFilter: dark ? _darkTiles : _lightTiles,
-          child: TileLayer(
-            urlTemplate: _tileUrl,
-            userAgentPackageName: 'com.swivt.swivt_app',
-          ),
-        ),
-        if (!pinOnly)
-          PolylineLayer(
-            polylines: [
-              // The leg not being ridden waits, unlit.
-              Polyline(
-                points: pickupLeg ? dropRoute : pickupRoute,
-                strokeWidth: 4,
-                color: Sw.text3.withValues(alpha: 0.6),
+        Listener(onPointerDown: (_) => _touched = true, child: map),
+        ?chip,
+        Positioned(
+          right: 12,
+          bottom: 12,
+          child: Material(
+            color: Sw.surface1,
+            shape: CircleBorder(side: BorderSide(color: Sw.line)),
+            elevation: 3,
+            child: IconButton(
+              tooltip: pinOnly ? 'Back to the address' : 'Show the whole trip',
+              icon: Icon(
+                pinOnly ? Icons.home_rounded : Icons.zoom_out_map_rounded,
+                color: Sw.text,
+                size: 20,
               ),
-              Polyline(
-                points: leg,
-                strokeWidth: 5,
-                color: Sw.accent,
-                borderStrokeWidth: 2,
-                borderColor: Sw.bg.withValues(alpha: 0.5),
-              ),
-              if (progress != null && progress! > 0)
-                Polyline(
-                  points: _upTo(leg, progress!),
-                  strokeWidth: 5,
-                  color: Sw.text3,
-                ),
-            ],
-          ),
-        MarkerLayer(
-          markers: [
-            if (!pinOnly)
-              Marker(
-                point: kitchenPin,
-                width: 34,
-                height: 34,
-                child: const _Pin(Icons.storefront_rounded),
-              ),
-            Marker(
-              point: homePin,
-              width: 34,
-              height: 34,
-              child: const _Pin(Icons.home_rounded, lit: true),
-            ),
-            if (rider != null)
-              Marker(
-                point: rider,
-                width: 22,
-                height: 22,
-                child: const _RiderDot(),
-              ),
-          ],
-        ),
-        Align(
-          alignment: Alignment.bottomRight,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 0, 8, 4),
-            child: Text(
-              _attribution,
-              style: T.meta.copyWith(fontSize: 9, color: Sw.text3),
+              onPressed: () {
+                _touched = false;
+                _fit(animate: true);
+              },
             ),
           ),
         ),
       ],
     );
   }
+
+  /// What is left of the leg being ridden, as "2.1 km · 6 min". Null until
+  /// Google has measured the road.
+  String? _distanceLeft(Road leg, double? progress) {
+    final km = leg.km, minutes = leg.minutes;
+    if (km == null || minutes == null) return null;
+    final left = 1 - (progress ?? 0).clamp(0.0, 1.0);
+    if (left <= 0) return 'Arrived';
+    return tripLabel(km * left, minutes * left);
+  }
+
+  Marker _marker(String id, LatLng at, BitmapDescriptor icon, {int z = 0}) {
+    return Marker(
+      markerId: MarkerId(id),
+      position: at,
+      icon: icon,
+      anchor: const Offset(0.5, 0.5),
+      zIndexInt: z,
+      // A tap would otherwise move the camera to the marker.
+      consumeTapEvents: true,
+    );
+  }
 }
 
 double _dist(LatLng a, LatLng b) {
-  final dx = (a.longitude - b.longitude) * math.cos(a.latitudeInRad);
+  final dx = (a.longitude - b.longitude) * math.cos(a.latitude * math.pi / 180);
   final dy = a.latitude - b.latitude;
   return math.sqrt(dx * dx + dy * dy);
 }
@@ -224,49 +456,124 @@ List<LatLng> _upTo(List<LatLng> line, double t) {
   return out..add(end);
 }
 
-class _Pin extends StatelessWidget {
-  const _Pin(this.icon, {this.lit = false});
-  final IconData icon;
-  final bool lit;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: lit ? Sw.accent : Sw.surface1,
-        shape: BoxShape.circle,
-        border: Border.all(color: lit ? Sw.onAccent : Sw.lineStrong, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Icon(icon, size: 17, color: lit ? Sw.onAccent : Sw.text),
-    );
-  }
+class _Icons {
+  const _Icons({
+    required this.kitchen,
+    required this.home,
+    required this.riderEast,
+    required this.riderWest,
+  });
+  final BitmapDescriptor kitchen;
+  final BitmapDescriptor home;
+  final BitmapDescriptor riderEast;
+  final BitmapDescriptor riderWest;
 }
 
-class _RiderDot extends StatelessWidget {
-  const _RiderDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Sw.text,
-        shape: BoxShape.circle,
-        border: Border.all(color: Sw.accent, width: 4),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 6,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-    );
-  }
+/// Draws a [size] logical pixel square at the screen's density.
+Future<BitmapDescriptor> _bitmap(
+  double size,
+  double ratio,
+  void Function(Canvas canvas, Offset center) paint,
+) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..scale(ratio);
+  paint(canvas, Offset(size / 2, size / 2));
+  final px = (size * ratio).ceil();
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(px, px);
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  picture.dispose();
+  image.dispose();
+  return BitmapDescriptor.bytes(
+    bytes!.buffer.asUint8List(),
+    width: size,
+    height: size,
+  );
 }
+
+Future<BitmapDescriptor> _pinBitmap(
+  IconData icon,
+  double ratio, {
+  bool lit = false,
+}) {
+  final fill = lit ? Sw.accent : Sw.surface1;
+  final ring = lit ? Sw.onAccent : Sw.lineStrong;
+  final ink = lit ? Sw.onAccent : Sw.text;
+  return _bitmap(26, ratio, (canvas, center) {
+    canvas.drawCircle(center, 13, Paint()..color = fill);
+    canvas.drawCircle(
+      center,
+      12,
+      Paint()
+        ..color = ring
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    final glyph = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: 14,
+          color: ink,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    glyph.paint(canvas, center - Offset(glyph.width / 2, glyph.height / 2));
+    glyph.dispose();
+  });
+}
+
+/// A motorbike in a badge. It is mirrored rather than rotated to show its
+/// direction, so it never rides upside down.
+Future<BitmapDescriptor> _riderBitmap(double ratio, {bool west = false}) {
+  final fill = Sw.accent;
+  final ink = Sw.onAccent;
+  const icon = Icons.two_wheeler_rounded;
+  return _bitmap(30, ratio, (canvas, center) {
+    canvas.drawCircle(center, 15, Paint()..color = Colors.white);
+    canvas.drawCircle(center, 13, Paint()..color = fill);
+    final glyph = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: 18,
+          color: ink,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    canvas.translate(center.dx, center.dy);
+    if (west) canvas.scale(-1, 1);
+    glyph.paint(canvas, Offset(-glyph.width / 2, -glyph.height / 2));
+    glyph.dispose();
+  });
+}
+
+/// The map style for the current theme.
+String get swMapStyle => Sw.isDark ? _darkStyle : _lightStyle;
+
+// Quiet map styles, so the route stays the loudest line.
+const _lightStyle = '''
+[
+  {"stylers": [{"saturation": -55}]},
+  {"featureType": "poi", "elementType": "labels.icon", "stylers": [{"visibility": "off"}]},
+  {"featureType": "transit", "stylers": [{"visibility": "off"}]}
+]
+''';
+
+const _darkStyle = '''
+[
+  {"elementType": "geometry", "stylers": [{"color": "#2a2825"}]},
+  {"elementType": "labels.text.fill", "stylers": [{"color": "#a8a49c"}]},
+  {"elementType": "labels.text.stroke", "stylers": [{"color": "#1c1b19"}]},
+  {"elementType": "labels.icon", "stylers": [{"visibility": "off"}]},
+  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#45413b"}]},
+  {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "#171a1c"}]},
+  {"featureType": "transit", "stylers": [{"visibility": "off"}]}
+]
+''';

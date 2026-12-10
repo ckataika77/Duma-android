@@ -486,7 +486,7 @@ class AppStore extends ChangeNotifier {
     _notify(
       'Order cancelled',
       o.refunded > 0
-          ? '${mk(o.refunded)} is back in your Swivt wallet'
+          ? '${mk(o.refunded)} is back in your DumaBuy wallet'
           : 'Nothing was charged',
       Icons.cancel_outlined,
       orderId: o.id,
@@ -816,7 +816,7 @@ class AppStore extends ChangeNotifier {
     if (id.startsWith('ticket:')) return [];
     return [
       ChatMessage(
-        'Hi ${name.split(' ').first}, you\'re chatting with Swivt support. What can we help with?',
+        'Hi ${name.split(' ').first}, you\'re chatting with DumaBuy support. What can we help with?',
         mine: false,
         at: at,
       ),

@@ -37,7 +37,7 @@ class WalletScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const TopBar('Swivt wallet'),
+            const TopBar('DumaBuy wallet'),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 32),

@@ -1,3 +1,4 @@
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../utils/format.dart';
@@ -170,6 +171,7 @@ class Address {
     required this.line,
     required this.area,
     this.note = '',
+    this.at,
   });
 
   final String id;
@@ -177,6 +179,9 @@ class Address {
   final String line;
   final String area;
   final String note;
+
+  /// The pin the user placed.
+  final LatLng? at;
 
   String get full => '$line, $area';
 }
@@ -214,7 +219,7 @@ extension PayMethodX on PayMethod {
     PayMethod.airtel => 'Airtel Money',
     PayMethod.mpamba => 'TNM Mpamba',
     PayMethod.card => 'Visa •••• 4021',
-    PayMethod.wallet => 'Swivt wallet',
+    PayMethod.wallet => 'DumaBuy wallet',
     PayMethod.cash => 'Cash',
   };
 

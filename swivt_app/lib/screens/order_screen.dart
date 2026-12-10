@@ -70,7 +70,7 @@ class OrderPlacedScreen extends StatelessWidget {
                     InfoRow('Order', o.id),
                     InfoRow(
                       'Paid with',
-                      o.walletUsed == o.total ? 'Swivt wallet' : o.pay.label,
+                      o.walletUsed == o.total ? 'DumaBuy wallet' : o.pay.label,
                     ),
                     InfoRow('Total', mk(o.total)),
                     if (o.isDelivery)
@@ -141,7 +141,7 @@ class OrderScreen extends StatelessWidget {
     final sub = switch (o.status) {
       OrderStatus.cancelled =>
         o.refunded > 0
-            ? '${mk(o.refunded)} went back to your Swivt wallet'
+            ? '${mk(o.refunded)} went back to your DumaBuy wallet'
             : 'Nothing was charged',
       OrderStatus.delivered =>
         '${o.isDelivery ? 'Delivered' : 'Collected'} at ${clock(o.timeOf(OrderStatus.delivered) ?? o.placedAt)}, ${dayLabel(o.placedAt).toLowerCase()}',
@@ -171,6 +171,7 @@ class OrderScreen extends StatelessWidget {
                       MapArt(
                         progress: riderMoving ? o.riderProgress : 0,
                         height: 300 + top,
+                        home: o.address?.at,
                       ),
                       Positioned(
                         top: top + 8,
@@ -350,7 +351,7 @@ class OrderScreen extends StatelessWidget {
                       o.walletUsed == 0
                           ? o.pay.label
                           : o.walletUsed == o.total
-                          ? 'Swivt wallet'
+                          ? 'DumaBuy wallet'
                           : 'Wallet ${mk(o.walletUsed)} + ${o.pay.label}',
                     ),
                     if (o.scheduledFor != null && o.repeat != 'Once')
@@ -450,7 +451,7 @@ class OrderScreen extends StatelessWidget {
                   Text(
                     o.pay == PayMethod.cash && o.walletUsed == 0
                         ? 'Nothing has been charged.'
-                        : 'You get ${mk(o.pay == PayMethod.cash ? o.walletUsed : o.total)} back in your Swivt wallet straight away.',
+                        : 'You get ${mk(o.pay == PayMethod.cash ? o.walletUsed : o.total)} back in your DumaBuy wallet straight away.',
                     style: T.small.fig,
                   ),
                   const SizedBox(height: 12),
@@ -590,7 +591,7 @@ class _RiderCard extends StatelessWidget {
                         Text('Call ${rd.first}', style: T.heading),
                         const SizedBox(height: 4),
                         Text(
-                          'Calls go through a Swivt number, so neither of you sees the other\'s real number',
+                          'Calls go through a DumaBuy number, so neither of you sees the other\'s real number',
                           style: T.small,
                         ),
                         const SizedBox(height: 20),
