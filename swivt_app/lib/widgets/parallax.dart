@@ -103,6 +103,7 @@ class HeroBar extends StatelessWidget {
     required this.titleAt,
     this.titleHeight = 30,
     this.actions,
+    this.leading,
   });
 
   final ScrollController controller;
@@ -114,6 +115,9 @@ class HeroBar extends StatelessWidget {
 
   /// Buttons on the right; `onImage` is true while the bar is clear.
   final List<Widget> Function(bool onImage)? actions;
+
+  /// Shown before the title as it rises in, such as a logo.
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -149,14 +153,24 @@ class HeroBar extends StatelessWidget {
                   opacity: p,
                   child: Transform.translate(
                     offset: Offset(0, (1 - p) * 14),
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: T.label.copyWith(
-                        fontSize: 15.5,
-                        letterSpacing: -0.3,
-                      ),
+                    child: Row(
+                      children: [
+                        if (leading != null) ...[
+                          leading!,
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: T.label.copyWith(
+                              fontSize: 15.5,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

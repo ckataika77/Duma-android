@@ -32,7 +32,9 @@ Future<PickedSpot?> pickLocation(BuildContext context, {LatLng? initial}) {
 
 /// Close enough to see the street, wide enough to see where it is. SkyERide's
 /// pin picker opens at the same span.
-const _zoom = 16.0;
+/// Opens close in: a drag then covers less ground, so the pin is easier to
+/// put on a door rather than flung past it.
+const _zoom = 17.5;
 
 /// Groups one search's calls for Google's billing.
 String _newSession() =>
@@ -167,7 +169,7 @@ class _LocationPickerScreenState extends State<_LocationPickerScreen> {
       _dragging = false;
       _looking = true;
     });
-    _debounce = Timer(const Duration(milliseconds: 250), () => _lookUp(target));
+    _debounce = Timer(const Duration(milliseconds: 400), () => _lookUp(target));
   }
 
   /// Suggests places as the user types, once typing pauses briefly.
@@ -206,7 +208,11 @@ class _LocationPickerScreenState extends State<_LocationPickerScreen> {
       _searching = true;
       _search.text = place.name;
     });
-    final at = await placeLocation(place.id, session: _session);
+    // OpenStreetMap suggestions come with their spot; Google's are fetched.
+    final known = place.at;
+    final at = known != null
+        ? LatLng(known.$1, known.$2)
+        : await placeLocation(place.id, session: _session);
     // The session ends with the pick; the next search starts a new one.
     _session = _newSession();
     if (!mounted) return;
@@ -446,14 +452,20 @@ extension on _LocationPickerScreenState {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              place?.line ?? 'Finding the address',
+                              place == null
+                                  ? 'Finding the address'
+                                  : (place.line.isEmpty
+                                        ? place.area
+                                        : place.line),
                               style: T.label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              place?.area ?? ' ',
+                              place == null || place.line.isEmpty
+                                  ? 'Lilongwe'
+                                  : place.area,
                               style: T.meta,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

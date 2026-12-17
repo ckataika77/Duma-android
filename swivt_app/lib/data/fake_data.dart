@@ -122,10 +122,10 @@ const restaurants = <Restaurant>[
   ),
   Restaurant(
     id: 'r4',
-    name: 'Stack Burger Co.',
+    name: 'Steers',
     cuisine: 'Burgers',
     area: 'City Centre',
-    about: 'Smashed beef patties on toasted buns, made to order.',
+    about: 'Flame-grilled burgers, ribs and chips, made to order.',
     rating: 4.4,
     reviewCount: 412,
     etaMin: 20,
@@ -138,6 +138,7 @@ const restaurants = <Restaurant>[
     kind: DishKind.burger,
     categoryIds: ['burgers', 'chicken'],
     seed: 5,
+    logo: 'assets/kitchens/steers.png',
   ),
   Restaurant(
     id: 'r5',
@@ -160,10 +161,10 @@ const restaurants = <Restaurant>[
   ),
   Restaurant(
     id: 'r6',
-    name: 'Kuku Corner',
+    name: 'KFC',
     cuisine: 'Chicken',
     area: 'Area 18',
-    about: 'Flame-grilled chicken with chips, rice or nsima.',
+    about: 'Fried chicken buckets, burgers and chips.',
     rating: 4.3,
     reviewCount: 527,
     etaMin: 20,
@@ -176,6 +177,7 @@ const restaurants = <Restaurant>[
     kind: DishKind.chicken,
     categoryIds: ['chicken', 'local'],
     seed: 9,
+    logo: 'assets/kitchens/kfc.png',
   ),
   Restaurant(
     id: 'r7',
@@ -198,11 +200,10 @@ const restaurants = <Restaurant>[
   ),
   Restaurant(
     id: 'r8',
-    name: 'Chimwemwe Bakehouse',
-    cuisine: 'Bakery & café',
+    name: 'Starbucks',
+    cuisine: 'Coffee & café',
     area: 'Area 10',
-    about:
-        'Bread baked before sunrise, pastries and coffee from Mzuzu growers.',
+    about: 'Espresso drinks, frappuccinos, pastries and sandwiches.',
     rating: 4.7,
     reviewCount: 133,
     etaMin: 15,
@@ -215,6 +216,7 @@ const restaurants = <Restaurant>[
     kind: DishKind.bakery,
     categoryIds: ['bakery'],
     seed: 7,
+    logo: 'assets/kitchens/starbucks.png',
   ),
   Restaurant(
     id: 'r9',
@@ -258,10 +260,10 @@ const restaurants = <Restaurant>[
   ),
   Restaurant(
     id: 'r11',
-    name: 'Tiyeni Café',
-    cuisine: 'Breakfast',
+    name: 'Kips',
+    cuisine: 'Ice cream & restaurant',
     area: 'Area 3',
-    about: 'Breakfast and brunch. Eggs, pancakes and strong coffee.',
+    about: 'Ice cream parlour and restaurant. Soft serve, sundaes, breakfast and grills.',
     rating: 4.2,
     reviewCount: 19,
     etaMin: 20,
@@ -269,13 +271,14 @@ const restaurants = <Restaurant>[
     deliveryFee: 1500,
     minOrder: 4000,
     distanceKm: 3.0,
-    opens: '07:00',
-    closes: '11:00',
+    opens: '08:00',
+    closes: '21:30',
     kind: DishKind.drink,
     categoryIds: ['bakery'],
     seed: 31,
+    logo: 'assets/kitchens/kips.png',
+    nameFont: 'BeyondTheMountains',
     isNew: true,
-    open: false,
     verifiedOn: '26 Nov 2026',
   ),
 ];
@@ -523,7 +526,7 @@ final menu = <MenuItem>[
     allergens: ['dairy'],
   ),
 
-  // Stack Burger Co.
+  // Steers
   _i(
     'm30',
     'r4',
@@ -636,7 +639,7 @@ final menu = <MenuItem>[
     allergens: ['gluten', 'dairy'],
   ),
 
-  // Kuku Corner
+  // KFC
   _i(
     'm50',
     'r6',
@@ -738,7 +741,7 @@ final menu = <MenuItem>[
     allergens: ['dairy'],
   ),
 
-  // Chimwemwe Bakehouse
+  // Starbucks
   _i(
     'm70',
     'r8',
@@ -879,7 +882,7 @@ final menu = <MenuItem>[
     allergens: ['gluten'],
   ),
 
-  // Tiyeni Café
+  // Kips
   _i(
     'm100',
     'r11',
@@ -959,16 +962,17 @@ const seedAddresses = <Address>[
   Address(
     id: 'home',
     label: 'Home',
-    line: 'Plot 47/3/221, near St. Peter\'s school',
+    line: '',
     area: 'Area 47',
-    note: 'Green gate, ask the guard',
+    note: 'Plot 47/3/221, near St. Peter\'s school. Green gate, ask the guard',
     at: LatLng(-13.95846, 33.75568),
   ),
   Address(
     id: 'work',
     label: 'Work',
-    line: 'Capital Hill, Block B, 3rd floor',
+    line: 'Capital Hill',
     area: 'City Centre',
+    note: 'Block B, 3rd floor',
     at: LatLng(-13.9505, 33.7870),
   ),
 ];

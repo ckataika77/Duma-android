@@ -48,7 +48,7 @@ Future<Address?> addressHere() async {
   return Address(
     id: 'current',
     label: 'Current location',
-    line: place.line.isEmpty ? 'Pinned location' : place.line,
+    line: place.line,
     area: place.area,
     at: at,
   );

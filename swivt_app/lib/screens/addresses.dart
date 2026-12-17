@@ -111,7 +111,12 @@ class _AddressSheetState extends State<_AddressSheet> {
   );
   late final _note = TextEditingController(text: widget.editing?.note ?? '');
   late LatLng _at = widget.spot.at;
-  String? _error;
+
+  /// The place as it will be shown: the map's name for the spot, and area.
+  String get _name {
+    final line = _line.text.trim();
+    return line.isEmpty ? _area : '$line, $_area';
+  }
 
   @override
   void initState() {
@@ -125,7 +130,6 @@ class _AddressSheetState extends State<_AddressSheet> {
     _at = spot.at;
     _area = spot.place.area;
     _line.text = spot.place.line;
-    _error = null;
   }
 
   Future<void> _movePin() async {
@@ -142,13 +146,6 @@ class _AddressSheetState extends State<_AddressSheet> {
   }
 
   void _save() {
-    if (_line.text.trim().length < 4) {
-      setState(
-        () => _error =
-            'Add a plot number, street or building so the rider can find you',
-      );
-      return;
-    }
     final a = Address(
       id: widget.editing?.id ?? 'a${DateTime.now().millisecondsSinceEpoch}',
       label: _label,
@@ -188,7 +185,7 @@ class _AddressSheetState extends State<_AddressSheet> {
         // the spot on the map instead.
         Semantics(
           button: true,
-          label: 'Location, $_area. Change on the map',
+          label: 'Location, $_name. Change on the map',
           excludeSemantics: true,
           child: SwCard(
             color: Sw.surface2,
@@ -205,9 +202,9 @@ class _AddressSheetState extends State<_AddressSheet> {
                       Text('Location', style: T.meta),
                       const SizedBox(height: 2),
                       Text(
-                        _area,
+                        _name,
                         style: T.label,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
@@ -225,17 +222,10 @@ class _AddressSheetState extends State<_AddressSheet> {
           ),
         ),
         const SizedBox(height: 12),
-        SwField(
-          controller: _line,
-          hint: 'Plot, street or building',
-          icon: Icons.location_on_outlined,
-          errorText: _error,
-          onChanged: (_) => setState(() => _error = null),
-        ),
-        const SizedBox(height: 12),
+        // Only the rider sees this: plot, gate, floor, landmarks.
         SwField(
           controller: _note,
-          hint: 'Directions for the rider (optional)',
+          hint: 'Plot, gate or directions for the rider (optional)',
           icon: Icons.notes_rounded,
         ),
         const SizedBox(height: 20),

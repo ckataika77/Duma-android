@@ -38,20 +38,74 @@ Future<Map<String, dynamic>> _google(
   }
 }
 
-/// Asks Google what is at this spot. If that fails, returns a [Place] with no
-/// street, for the user to type.
+/// Fetches JSON from a free OpenStreetMap service. Their rules ask for an
+/// app name in the User-Agent and at most a request a second, so calls are
+/// spaced out here.
+Future<Map<String, dynamic>> _osm(Uri uri) async {
+  final wait = _osmLast
+      .add(const Duration(milliseconds: 1100))
+      .difference(DateTime.now());
+  if (wait > Duration.zero) await Future<void>.delayed(wait);
+  _osmLast = DateTime.now();
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 8)
+    ..userAgent = 'DumaBuy-customer-app/1.0';
+  try {
+    final response = await (await client.getUrl(
+      uri,
+    )).close().timeout(const Duration(seconds: 8));
+    final body = await response
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 8));
+    return jsonDecode(body) as Map<String, dynamic>;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+DateTime _osmLast = DateTime(2000);
+
+/// What is at this spot. Google first; when Google refuses (the project's
+/// billing is off, for one) or names nothing nearer than the city,
+/// OpenStreetMap. Failing both, a [Place] with no street.
 Future<Place> lookUpPlace(double latitude, double longitude) async {
+  final fallback = placeFromGoogle(const []);
   try {
     final reply = await _google('/maps/api/geocode/json', {
       'latlng': '$latitude,$longitude',
     });
-    return placeFromGoogle(
-      reply['results'] as List,
-      near: (latitude, longitude),
-    );
-  } catch (_) {
-    return placeFromGoogle(const []);
+    if (reply['status'] == 'OK') {
+      final p = placeFromGoogle(
+        reply['results'] as List,
+        near: (latitude, longitude),
+      );
+      if (p.line.isNotEmpty || p.area != fallback.area) return p;
+    } else {
+      debugPrint(
+        'Google geocoding: ${reply['status']} ${reply['error_message'] ?? ''}',
+      );
+    }
+  } catch (e) {
+    debugPrint('Google geocoding failed: $e');
   }
+  try {
+    final reply = await _osm(
+      Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'format': 'jsonv2',
+        'lat': '$latitude',
+        'lon': '$longitude',
+        'zoom': '18',
+        'addressdetails': '1',
+        'accept-language': 'en',
+      }),
+    );
+    final p = placeFromOsm(reply);
+    if (p != null) return p;
+  } catch (e) {
+    debugPrint('OpenStreetMap lookup failed: $e');
+  }
+  return fallback;
 }
 
 /// Suggestions for half-typed [text], in Malawi, nearest to [near] first.
@@ -74,7 +128,25 @@ Future<List<Suggestion>> suggestPlaces(
         'radius': '50000',
       },
     });
-    return suggestionsFrom(reply['predictions'] as List);
+    if (reply['status'] == 'OK') {
+      return suggestionsFrom(reply['predictions'] as List);
+    }
+  } catch (_) {}
+  // Google refused or found nothing: OpenStreetMap's Photon, kept to Malawi.
+  try {
+    final reply = await _osm(
+      Uri.https('photon.komoot.io', '/api/', {
+        'q': text,
+        'limit': '8',
+        'lang': 'en',
+        'bbox': '32.67,-17.13,35.92,-9.37',
+        if (near != null) ...{
+          'lat': '${near.latitude}',
+          'lon': '${near.longitude}',
+        },
+      }),
+    );
+    return suggestionsFromPhoton(reply);
   } catch (_) {
     return const [];
   }

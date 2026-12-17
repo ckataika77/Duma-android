@@ -923,10 +923,18 @@ class RestaurantTile extends StatelessWidget {
                         onTap: () => context.act.toggleFavourite(r.id),
                       ),
                     ),
-                    if (!r.open)
+                    // A brand's logo on its photo, known at a glance.
+                    if (r.logo != null)
                       Positioned(
                         left: 8,
                         bottom: 8,
+                        child: KitchenLogo(r, size: 46, ring: 2.5),
+                      ),
+                    if (!r.open)
+                      Positioned(
+                        left: 8,
+                        top: r.logo != null ? 8 : null,
+                        bottom: r.logo != null ? null : 8,
                         child: _Tag('Opens ${r.opens}'),
                       )
                     else if (r.isNew)

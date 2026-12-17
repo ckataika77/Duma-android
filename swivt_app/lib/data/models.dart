@@ -53,6 +53,8 @@ class Restaurant {
     this.verifiedOn = '14 Aug 2026',
     this.isNew = false,
     this.phone = '+265 99 840 1120',
+    this.logo,
+    this.nameFont,
   });
 
   final String id;
@@ -78,6 +80,21 @@ class Restaurant {
   final String verifiedOn;
   final bool isNew;
   final String phone;
+
+  /// The kitchen's logo, an asset path. Null shows its initials instead.
+  final String? logo;
+
+  /// A bundled font family for the kitchen's name on its own page, to match
+  /// its brand. Null uses the app's title style.
+  final String? nameFont;
+
+  /// Up to two initials from the name, for when there is no logo.
+  String get initials => name
+      .split(RegExp(r'[\s&]+'))
+      .where((w) => w.isNotEmpty && w[0].toUpperCase() != w[0].toLowerCase())
+      .take(2)
+      .map((w) => w[0].toUpperCase())
+      .join();
 
   String get eta => '$etaMin–$etaMax min';
   String get address => '$area, Lilongwe';
@@ -183,7 +200,11 @@ class Address {
   /// The pin the user placed.
   final LatLng? at;
 
-  String get full => '$line, $area';
+  /// The place as the user sees it: the spot's name or road from the map,
+  /// and its area. Plot and gate details live in [note], for the rider.
+  // "Pinned location" was saved by older builds when no street was found.
+  String get full =>
+      line.isEmpty || line == 'Pinned location' ? area : '$line, $area';
 }
 
 enum CouponType { percent, flat, freeDelivery }

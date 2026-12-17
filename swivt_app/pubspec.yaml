@@ -21,6 +21,7 @@ dependencies:
   morphnext: ^0.8.0
   path_provider: ^2.1.6
   qr_flutter: ^4.1.0
+  skeletonizer: ^3.0.0
 
 dev_dependencies:
   flutter_test:
@@ -34,3 +35,8 @@ flutter:
     - assets/brand/
     - assets/promo/
     - assets/pop/
+    - assets/kitchens/
+  fonts:
+    - family: BeyondTheMountains
+      fonts:
+        - asset: assets/fonts/BeyondTheMountains.ttf

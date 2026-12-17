@@ -12,6 +12,7 @@ import 'cart.dart';
 import 'home.dart';
 import 'offers.dart';
 import 'orders.dart';
+import '../widgets/count_badge.dart';
 import '../widgets/ui.dart';
 
 /// Bottom-of-screen space that clears the floating nav (and the cart bar).
@@ -218,42 +219,18 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = active ? Sw.onAccent : Sw.text.withValues(alpha: 0.78);
     Widget iconW = Icon(icon, size: 19, color: fg);
-    if (badge > 0) {
-      iconW = SizedBox(
-        width: 22,
-        height: 22,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            iconW,
-            Positioned(
-              top: -4,
-              right: -6,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  color: Sw.danger,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Sw.bg, width: 1.2),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  badge > 99 ? '99+' : '$badge',
-                  style: const TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    height: 1,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    iconW = SizedBox(
+      width: 22,
+      height: 22,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          iconW,
+          Positioned(top: -6, right: -9, child: CountBadge(badge, ring: Sw.bg)),
+        ],
+      ),
+    );
     return Semantics(
       button: true,
       selected: active,

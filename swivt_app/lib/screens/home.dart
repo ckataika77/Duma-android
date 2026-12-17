@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../data/locate.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
+import '../widgets/count_badge.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/ui.dart';
 import 'addresses.dart';
@@ -117,6 +119,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
     list.sort((x, y) {
       if (x.open != y.open) return x.open ? -1 : 1;
+      // Known brands, the ones with a logo, lead the default order.
+      final bx = x.logo != null, by = y.logo != null;
+      if (f.sort == _Sort.nearest && bx != by) return bx ? -1 : 1;
       return switch (f.sort) {
         _Sort.nearest => x.distanceKm.compareTo(y.distanceKm),
         _Sort.rating => y.rating.compareTo(x.rating),
@@ -169,8 +174,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final s = context.store;
     final a = s.address;
     final top = MediaQuery.paddingOf(context).top;
-    final hour = DateTime.now().hour;
-    final meal = hour < 11 ? 'Breakfast' : (hour < 16 ? 'Lunch' : 'Dinner');
     final dishFor = <String, MenuItem>{};
     final list = _results(_filters, dishFor);
     final searching = _query.trim().isNotEmpty;
@@ -216,83 +219,50 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(Sw.pad, 10, Sw.pad, 0),
+                  padding: const EdgeInsets.fromLTRB(Sw.pad, 10, Sw.pad, 4),
                   child: Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: '$meal near\n'),
+                        TextSpan(text: '${_greeting()}, '),
                         TextSpan(
-                          text: a?.area ?? 'Lilongwe',
-                          style: TextStyle(color: Sw.accentInk),
+                          text: first,
+                          style: TextStyle(
+                            color: Sw.text,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: T.body.copyWith(color: Sw.text2),
+                  ),
+                ),
+                // Bold, light, bold, with a little accent spark on the end.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Sw.pad, 2, Sw.pad, 0),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(text: 'What\u2019s '),
+                        TextSpan(
+                          text: 'Your Craving ',
+                          style: TextStyle(
+                            color: Sw.text3,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                        const TextSpan(text: 'Today?'),
+                        const WidgetSpan(
+                          alignment: PlaceholderAlignment.top,
+                          child: _Spark(size: 14),
                         ),
                       ],
                     ),
                     style: T.display.copyWith(
-                      fontSize: 34,
-                      letterSpacing: -1.4,
-                      height: 1.04,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                  // A chip with "Change" on it, so it reads as the button it is.
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Semantics(
-                      button: true,
-                      child: PressScale(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            _unfocus();
-                            showAddressPicker(context);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
-                            decoration: BoxDecoration(
-                              color: Sw.surface1,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: Sw.line),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.location_on_outlined,
-                                  size: 15,
-                                  color: Sw.accentInk,
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    a == null
-                                        ? 'Add a delivery address'
-                                        : a.line,
-                                    style: T.small.copyWith(
-                                      color: Sw.text,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (a != null) ...[
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    'Change',
-                                    style: T.small.copyWith(
-                                      color: Sw.accentInk,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                      fontSize: 30,
+                      letterSpacing: -1.1,
+                      height: 1.1,
                     ),
                   ),
                 ),
@@ -577,72 +547,93 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 padding: EdgeInsets.fromLTRB(Sw.pad, top + 10, Sw.pad, 10),
+                // A scooter coin and where it delivers on the left; the
+                // bell and the cart, each with its count, on the right.
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: '${_greeting()}, ',
-                              style: TextStyle(color: Sw.text2),
+                      child: Semantics(
+                        button: true,
+                        label: a == null
+                            ? 'Add a delivery address'
+                            : 'Delivering to ${a.full}. Change',
+                        excludeSemantics: true,
+                        child: PressScale(
+                          scale: 0.97,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              _unfocus();
+                              showAddressPicker(context);
+                            },
+                            child: Row(
+                              children: [
+                                const _RoundIcon(
+                                  icon: Icons.delivery_dining_rounded,
+                                ),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text('Deliver to', style: T.meta),
+                                      const SizedBox(height: 1),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              a == null
+                                                  ? 'Add an address'
+                                                  : a.full,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: T.label.copyWith(
+                                                fontSize: 14.5,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.keyboard_arrow_down_rounded,
+                                            size: 18,
+                                            color: Sw.text2,
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            TextSpan(text: first),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: T.label.copyWith(
-                          fontSize: 16,
-                          letterSpacing: -0.3,
+                          ),
                         ),
                       ),
                     ),
-                    RoundIcon(
-                      Icons.notifications_none_rounded,
-                      tooltip: 'Notifications',
-                      dot: s.unread > 0,
+                    const SizedBox(width: 8),
+                    _RoundIcon(
+                      icon: Icons.notifications_none_rounded,
+                      count: s.unread,
+                      label: s.unread > 0
+                          ? 'Notifications, ${s.unread} unread'
+                          : 'Notifications',
                       onTap: () {
                         _unfocus();
                         go(context, const NotificationsScreen());
                       },
                     ),
                     const SizedBox(width: 8),
-                    Semantics(
-                      button: true,
-                      label: 'Account',
-                      child: PressScale(
-                        scale: 0.92,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            _unfocus();
-                            ShellScreen.of(context)?.goTab(3);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Sw.accent, width: 1.5),
-                            ),
-                            child: s.signedIn
-                                ? Initials(s.name, size: 36, photo: s.photoPath)
-                                : Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      color: Sw.surface2,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Icons.person_outline_rounded,
-                                      size: 18,
-                                      color: Sw.text2,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                      ),
+                    _RoundIcon(
+                      icon: Icons.shopping_basket_outlined,
+                      count: s.cartCount,
+                      label: s.cartCount > 0
+                          ? 'Cart, ${s.cartCount} items'
+                          : 'Cart',
+                      onTap: () {
+                        _unfocus();
+                        go(context, const CartScreen());
+                      },
                     ),
                   ],
                 ),
@@ -653,6 +644,92 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
+}
+
+/// A round button on a raised surface, like the top bar's in the reference:
+/// an icon, and its count on a coin at the top right. Without [onTap] it is
+/// only a picture, for a row that is tappable as a whole.
+class _RoundIcon extends StatelessWidget {
+  const _RoundIcon({
+    required this.icon,
+    this.count = 0,
+    this.label,
+    this.onTap,
+  });
+  final IconData icon;
+  final int count;
+  final String? label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final coin = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Sw.surface1,
+            shape: BoxShape.circle,
+            border: Border.all(color: Sw.line),
+          ),
+          child: Icon(icon, size: 21, color: Sw.text),
+        ),
+        Positioned(top: -3, right: -3, child: CountBadge(count, ring: Sw.bg)),
+      ],
+    );
+    if (onTap == null) return coin;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: PressScale(
+        scale: 0.9,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: coin,
+        ),
+      ),
+    );
+  }
+}
+
+/// Three short accent strokes fanning up and right, the spark on the end of
+/// the home headline.
+class _Spark extends StatelessWidget {
+  const _Spark({required this.size});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 2),
+    child: CustomPaint(size: Size.square(size), painter: _SparkPainter()),
+  );
+}
+
+class _SparkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = Sw.accent
+      ..strokeWidth = size.width * 0.13
+      ..strokeCap = StrokeCap.round;
+    final o = Offset(0, size.height);
+    for (final (deg, len) in [(-80.0, 0.62), (-45.0, 0.78), (-10.0, 0.62)]) {
+      final r = deg * math.pi / 180;
+      final dir = Offset(math.cos(r), math.sin(r));
+      canvas.drawLine(
+        o + dir * size.width * 0.3,
+        o + dir * size.width * (0.3 + len),
+        p,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparkPainter old) => false;
 }
 
 /// The evens filters sheet: Reset · Filters header, uppercase sections, and
@@ -1127,43 +1204,62 @@ class RestaurantCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // A brand's logo beside its name, so it is known
+                    // before the name is read.
                     Row(
                       children: [
+                        if (r.logo != null) ...[
+                          KitchenLogo(r, size: compact ? 38 : 46, ring: 2),
+                          const SizedBox(width: 12),
+                        ],
                         Expanded(
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  r.name,
-                                  style: compact ? T.label : T.heading,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            r.name,
+                                            style: compact
+                                                ? T.label
+                                                : T.heading,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (r.verified) ...[
+                                          const SizedBox(width: 4),
+                                          Icon(
+                                            Icons.verified_rounded,
+                                            size: 16,
+                                            color: Sw.accentInk,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  RatingTag(
+                                    r.rating,
+                                    count: compact ? null : r.reviewCount,
+                                  ),
+                                ],
                               ),
-                              if (r.verified) ...[
-                                const SizedBox(width: 4),
-                                Icon(
-                                  Icons.verified_rounded,
-                                  size: 16,
-                                  color: Sw.accentInk,
-                                ),
-                              ],
+                              const SizedBox(height: 4),
+                              Text(
+                                '${r.cuisine} · ${r.area} · $fee',
+                                style: T.small.fig,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        RatingTag(
-                          r.rating,
-                          count: compact ? null : r.reviewCount,
-                        ),
                       ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${r.cuisine} · ${r.area} · $fee',
-                      style: T.small.fig,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                     if (dish != null) ...[
                       const SizedBox(height: 8),

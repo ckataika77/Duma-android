@@ -603,7 +603,7 @@ class AppStore extends ChangeNotifier {
       ),
       WalletTx(
         'Order SW-47256',
-        'Chimwemwe Bakehouse',
+        'Starbucks',
         -2000,
         now.subtract(const Duration(days: 12)),
       ),
@@ -623,19 +623,19 @@ class AppStore extends ChangeNotifier {
       ),
       WalletTx(
         'Order SW-47204',
-        'Stack Burger Co.',
+        'Steers',
         120,
         now.subtract(const Duration(days: 8)),
       ),
       WalletTx(
         'Review bonus',
-        'Stack Burger Co.',
+        'Steers',
         20,
         now.subtract(const Duration(days: 8)),
       ),
       WalletTx(
         'Order SW-47256',
-        'Chimwemwe Bakehouse',
+        'Starbucks',
         30,
         now.subtract(const Duration(days: 12)),
       ),

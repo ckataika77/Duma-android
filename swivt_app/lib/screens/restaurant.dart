@@ -154,6 +154,50 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                         height: heroH,
                       ),
                     ),
+                    // The frost under the sheet: a blurred copy of the photo,
+                    // moving with the photo's parallax. A live backdrop blur
+                    // dropped out after the page scrolled under the bar and
+                    // back, leaving the sharp photo showing in the dip.
+                    Positioned(
+                      top: heroH - _sheetOverlap,
+                      left: 0,
+                      right: 0,
+                      height: _sheetOverlap,
+                      child: ClipPath(
+                        clipper: const _DipClipper(),
+                        child: AnimatedBuilder(
+                          animation: _sc,
+                          builder: (context, picture) {
+                            final o = MediaQuery.disableAnimationsOf(context)
+                                ? 0.0
+                                : max(0.0, scrollOffsetOf(_sc));
+                            return Stack(
+                              children: [
+                                Positioned(
+                                  top: -(heroH - _sheetOverlap) + o * 0.5,
+                                  left: 0,
+                                  right: 0,
+                                  height: heroH,
+                                  child: picture!,
+                                ),
+                              ],
+                            );
+                          },
+                          child: ImageFiltered(
+                            imageFilter: ImageFilter.blur(
+                              sigmaX: 22,
+                              sigmaY: 22,
+                              tileMode: TileMode.clamp,
+                            ),
+                            child: PlateArt(
+                              kind: r.kind,
+                              seed: r.seed,
+                              height: heroH,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     Padding(
                       padding: EdgeInsets.only(top: heroH - _sheetOverlap),
                       child: _FrostSheet(
@@ -166,6 +210,14 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                           onTrust: () => _trustSheet(r),
                         ),
                       ),
+                    ),
+                    // The logo sits in the dip of the sheet's top edge,
+                    // half over the photo.
+                    Positioned(
+                      top: heroH - _sheetOverlap + _DipClipper._dip - _logo / 2,
+                      left: 0,
+                      right: 0,
+                      child: Center(child: KitchenLogo(r, size: _logo)),
                     ),
                   ],
                 ),
@@ -236,7 +288,8 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
               controller: _sc,
               title: r.name,
               // The name sits on the frosted sheet, just inside its top.
-              titleAt: heroH - _sheetOverlap + 22 - (top + heroBarHeight),
+              titleAt: heroH - _sheetOverlap + _nameTop - (top + heroBarHeight),
+              leading: KitchenLogo(r, size: 30, ring: 0),
               actions: (onImage) => [
                 RoundIcon(
                   Icons.ios_share_rounded,
@@ -634,14 +687,21 @@ class _ItemSheetState extends State<ItemSheet> {
 /// How far the frosted sheet rises over the bottom of the photo.
 const _sheetOverlap = 72.0;
 
+/// The logo's size, and where the name starts below the sheet's top: far
+/// enough down to clear the half of the logo that sits on the sheet.
+const _logo = 76.0;
+const _nameTop = _DipClipper._dip + _logo / 2 + 12;
+
 /// The page's top sheet: frosted glass where it lies over the photo,
 /// turning solid page colour below.
 class _FrostSheet extends StatelessWidget {
   const _FrostSheet({required this.child});
   final Widget child;
 
-  /// The frosted band: the part over the photo, plus a little to fade out.
-  static const _band = _sheetOverlap + 40;
+  /// The frosted band: exactly the part over the photo. The wash reaches
+  /// the page colour where the photo ends, so its grey fades out there
+  /// instead of stopping at a hard line.
+  static const _band = _sheetOverlap;
 
   @override
   Widget build(BuildContext context) {
@@ -649,24 +709,24 @@ class _FrostSheet extends StatelessWidget {
       clipper: const _DipClipper(),
       child: Stack(
         children: [
-          // Blur only the band. A blur over the whole sheet bled the
-          // orange section chip below it back up as a smudge.
+          // A milky wash over the blurred photo copy beneath, fading to
+          // the page colour.
           Positioned(
             left: 0,
             right: 0,
             top: 0,
             height: _band,
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Sw.bg.withValues(alpha: 0.5), Sw.bg],
-                    ),
-                  ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, 0.55, 1],
+                  colors: [
+                    Sw.bg.withValues(alpha: 0.45),
+                    Sw.bg.withValues(alpha: 0.8),
+                    Sw.bg,
+                  ],
                 ),
               ),
             ),
@@ -723,57 +783,55 @@ class _Details extends StatelessWidget {
   Widget build(BuildContext context) {
     final free = r.deliveryFee == 0;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Sw.pad, 22, Sw.pad, 8),
+      padding: const EdgeInsets.fromLTRB(Sw.pad, _nameTop, Sw.pad, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Name and rating, centred under the logo.
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            r.name,
-                            style: T.title.copyWith(fontSize: 24),
-                          ),
+              Flexible(
+                child: Text(
+                  r.name,
+                  textAlign: TextAlign.center,
+                  style: r.nameFont == null
+                      ? T.title.copyWith(fontSize: 24)
+                      : T.title.copyWith(
+                          fontFamily: r.nameFont,
+                          fontSize: 34,
+                          fontWeight: FontWeight.w400,
+                          letterSpacing: 0,
+                          height: 1.1,
                         ),
-                        if (r.verified) ...[
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.verified_rounded,
-                            size: 18,
-                            color: Sw.accentInk,
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text('${r.cuisine} · ${r.area}', style: T.meta),
-                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.star_rounded, size: 20, color: Sw.star),
-                      const SizedBox(width: 2),
-                      Text(
-                        r.rating.toStringAsFixed(1),
-                        style: T.heading.fig.copyWith(fontSize: 20),
-                      ),
-                    ],
-                  ),
-                  Text('${r.reviewCount} reviews', style: T.meta.fig),
-                ],
+              if (r.verified) ...[
+                const SizedBox(width: 6),
+                Icon(Icons.verified_rounded, size: 18, color: Sw.accentInk),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.star_rounded, size: 16, color: Sw.star),
+              const SizedBox(width: 3),
+              Text(
+                r.rating.toStringAsFixed(1),
+                style: T.small.fig.copyWith(
+                  color: Sw.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  ' (${r.reviewCount})  ·  ${r.cuisine}  ·  ${r.area}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.small.fig.tint(Sw.text3),
+                ),
               ),
             ],
           ),
@@ -925,6 +983,66 @@ class _Details extends StatelessWidget {
           ),
         ),
       ],
+    ),
+  );
+}
+
+/// A kitchen's logo in a white ring; its initials on orange until it has one.
+class KitchenLogo extends StatelessWidget {
+  const KitchenLogo(this.r, {super.key, required this.size, this.ring = 4});
+  final Restaurant r;
+  final double size;
+  final double ring;
+
+  @override
+  Widget build(BuildContext context) {
+    final inner = size - ring * 2;
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(ring),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+        boxShadow: ring == 0
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+      ),
+      child: ClipOval(
+        child: r.logo != null
+            ? Padding(
+                // Brand marks are rarely round: show the whole mark inside
+                // the ring instead of cropping it.
+                padding: EdgeInsets.all(inner * 0.08),
+                child: Image.asset(
+                  r.logo!,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => _initials(inner),
+                ),
+              )
+            : _initials(inner),
+      ),
+    );
+  }
+
+  Widget _initials(double d) => ColoredBox(
+    color: Sw.accent,
+    child: Center(
+      child: Text(
+        r.initials,
+        style: T.heading.copyWith(
+          fontSize: d * 0.36,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+          color: Sw.onAccent,
+        ),
+      ),
     ),
   );
 }
