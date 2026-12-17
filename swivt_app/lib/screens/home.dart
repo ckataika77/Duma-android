@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/fake_data.dart';
 import '../data/models.dart';
@@ -465,16 +466,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
                     child: Row(
-                      spacing: 7,
+                      spacing: 8,
                       children: [
-                        SwChip(
+                        _CategoryPill(
                           'All',
                           icon: Icons.restaurant_rounded,
                           selected: _category == null,
                           onTap: () => setState(() => _category = null),
                         ),
                         for (final c in categories)
-                          SwChip(
+                          _CategoryPill(
                             c.name,
                             icon: c.icon,
                             selected: _category == c.id,
@@ -552,7 +553,11 @@ class _HomeScreenState extends State<HomeScreen> {
           left: 0,
           right: 0,
           top: 0,
-          child: ClipRect(
+          // Rounded at the bottom, like the nav pill, once it turns solid.
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(Sw.rBar),
+            ),
             child: BackdropFilter(
               filter: ImageFilter.blur(
                 sigmaX: _scrolled ? 18 : 0,
@@ -563,11 +568,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 curve: Curves.easeOut,
                 decoration: BoxDecoration(
                   color: Sw.bg.withValues(alpha: _scrolled ? 0.6 : 0),
-                  border: Border(
-                    bottom: BorderSide(
-                      color: _scrolled ? Sw.line : Colors.transparent,
-                      width: 0.6,
-                    ),
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(Sw.rBar),
+                  ),
+                  border: Border.all(
+                    color: _scrolled ? Sw.line : Colors.transparent,
+                    width: 0.6,
                   ),
                 ),
                 padding: EdgeInsets.fromLTRB(Sw.pad, top + 10, Sw.pad, 10),
@@ -1230,4 +1236,96 @@ Future<void> reorderFlow(BuildContext context, Order o) async {
     toast(context, '$missing dish is sold out today and was left out');
   }
   go(context, const CartScreen());
+}
+
+/// A category as a round icon. The picked one grows into an orange pill
+/// with its name, the icon riding in a white disc at its end.
+class _CategoryPill extends StatelessWidget {
+  const _CategoryPill(
+    this.label, {
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        // The picked pill already shows its name.
+        triggerMode: selected ? TooltipTriggerMode.manual : null,
+        child: PressScale(
+          scale: 0.94,
+          child: GestureDetector(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: AnimatedContainer(
+              duration: Sw.med,
+              curve: Sw.ease,
+              height: 48,
+              padding: EdgeInsets.only(
+                left: selected ? 18 : 0,
+                right: selected ? 4 : 0,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? Sw.accent : Sw.surface1,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: selected ? Colors.transparent : Sw.line,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSize(
+                    duration: Sw.med,
+                    curve: Sw.ease,
+                    child: selected
+                        ? Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              style: T.label.copyWith(
+                                color: Sw.onAccent,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          )
+                        : const SizedBox(height: 46),
+                  ),
+                  AnimatedContainer(
+                    duration: Sw.med,
+                    curve: Sw.ease,
+                    width: selected ? 40 : 46,
+                    height: selected ? 40 : 46,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected ? Sw.warmWhite : Colors.transparent,
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 21,
+                      color: selected ? Sw.deepAmber : Sw.text2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

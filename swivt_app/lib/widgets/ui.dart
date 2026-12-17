@@ -1405,7 +1405,11 @@ class _FrostPageState extends State<FrostPage> {
           left: 0,
           right: 0,
           top: 0,
-          child: ClipRect(
+          // Rounded at the bottom, like the nav pill, once it turns solid.
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(Sw.rBar),
+            ),
             child: BackdropFilter(
               filter: ImageFilter.blur(
                 sigmaX: _scrolled ? 18 : 0,
@@ -1416,11 +1420,12 @@ class _FrostPageState extends State<FrostPage> {
                 curve: Curves.easeOut,
                 decoration: BoxDecoration(
                   color: Sw.bg.withValues(alpha: _scrolled ? 0.6 : 0),
-                  border: Border(
-                    bottom: BorderSide(
-                      color: _scrolled ? Sw.line : Colors.transparent,
-                      width: 0.6,
-                    ),
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(Sw.rBar),
+                  ),
+                  border: Border.all(
+                    color: _scrolled ? Sw.line : Colors.transparent,
+                    width: 0.6,
                   ),
                 ),
                 padding: EdgeInsets.fromLTRB(Sw.pad, top + 10, Sw.pad, 10),

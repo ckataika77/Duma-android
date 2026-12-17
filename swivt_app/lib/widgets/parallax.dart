@@ -26,6 +26,7 @@ class ParallaxHero extends StatelessWidget {
     required this.child,
     this.factor = 0.5,
     this.fade = true,
+    this.fadeBottom = true,
     this.radius = 0,
   });
 
@@ -34,6 +35,10 @@ class ParallaxHero extends StatelessWidget {
   final Widget child;
   final double factor;
   final bool fade;
+
+  /// Whether the bottom melts into the page. Off when something frosted
+  /// sits over the bottom edge instead; the top shade stays either way.
+  final bool fadeBottom;
   final double radius;
 
   @override
@@ -73,8 +78,8 @@ class ParallaxHero extends StatelessWidget {
                       Colors.black.withValues(alpha: 0.28),
                       Colors.transparent,
                       Colors.transparent,
-                      Sw.bg.withValues(alpha: 0.6),
-                      Sw.bg,
+                      Sw.bg.withValues(alpha: fadeBottom ? 0.6 : 0),
+                      Sw.bg.withValues(alpha: fadeBottom ? 1 : 0),
                     ],
                   ),
                 ),
@@ -128,10 +133,11 @@ class HeroBar extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, top + 6, 16, 6),
           decoration: BoxDecoration(
             color: solid ? Sw.bg : Sw.bg.withValues(alpha: 0),
-            border: Border(
-              bottom: BorderSide(
-                color: p >= 1 ? Sw.line : Sw.line.withValues(alpha: 0),
-              ),
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(Sw.rBar),
+            ),
+            border: Border.all(
+              color: p >= 1 ? Sw.line : Sw.line.withValues(alpha: 0),
             ),
           ),
           child: Row(

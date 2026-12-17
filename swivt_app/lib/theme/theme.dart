@@ -129,6 +129,7 @@ class Sw {
   static const rControl = 14.0; // fields, icon chips, thumbnails
   static const rCard = 22.0;
   static const rSheet = 28.0;
+  static const rBar = 26.0; // bottom corners of frosted top bars
 }
 
 /// Type scale: the evens scale set in Poppins. Weights 400 for body, 600 for

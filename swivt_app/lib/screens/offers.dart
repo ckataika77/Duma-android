@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../data/store.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
+import '../widgets/pop_food.dart';
 import '../widgets/ui.dart';
 import 'home_feed.dart';
 import 'shell.dart';
@@ -47,7 +48,10 @@ class OffersScreen extends StatelessWidget {
           for (final (i, c) in codes.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: FadeRise(index: i, child: _CodeTicket(c)),
+              child: FadeRise(
+                index: i,
+                child: _CodeTicket(c, index: i),
+              ),
             ),
         if (deals.isNotEmpty) ...[
           const SizedBox(height: 20),
@@ -69,8 +73,9 @@ class OffersScreen extends StatelessWidget {
 /// One promo code, cut like a ticket: the code on the left, the terms and
 /// what to do with it on the right.
 class _CodeTicket extends StatelessWidget {
-  const _CodeTicket(this.c);
+  const _CodeTicket(this.c, {required this.index});
   final Coupon c;
+  final int index;
 
   @override
   Widget build(BuildContext context) {
@@ -95,22 +100,39 @@ class _CodeTicket extends StatelessWidget {
       toast(context, err ?? '${c.code} applied to your cart');
     }
 
-    return SwCard(
+    // The card leaves headroom above it for the food to rise into, and
+    // keeps its words clear of the food on the right.
+    final card = SwCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              CodeCap(c.code),
-              const Spacer(),
-              Text(ends, style: T.meta.fig),
-            ],
+          Padding(
+            padding: const EdgeInsets.only(right: _foodWidth - 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    CodeCap(c.code),
+                    Flexible(
+                      child: Text(
+                        ends,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.meta.fig,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(c.title, style: T.label),
+                const SizedBox(height: 2),
+                Text('On orders over ${mk(c.minSpend)}', style: T.meta.fig),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          Text(c.title, style: T.label),
-          const SizedBox(height: 2),
-          Text('On orders over ${mk(c.minSpend)}', style: T.meta.fig),
           const SizedBox(height: 14),
           if (s.cart.isEmpty)
             SwButton(
@@ -152,5 +174,25 @@ class _CodeTicket extends StatelessWidget {
         ],
       ),
     );
+    return Padding(
+      padding: const EdgeInsets.only(top: _foodRise),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          card,
+          Positioned(
+            top: -_foodRise,
+            right: 4,
+            width: _foodWidth,
+            height: _foodWidth,
+            child: PopFood(popFoodFor(c, index), phase: index * 0.37),
+          ),
+        ],
+      ),
+    );
   }
 }
+
+/// The food on a ticket: its size, and how far it rises above the card.
+const _foodWidth = 112.0;
+const _foodRise = 30.0;

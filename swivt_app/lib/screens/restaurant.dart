@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,6 +14,7 @@ import '../widgets/parallax.dart';
 import '../widgets/photo_viewer.dart';
 import '../widgets/ui.dart';
 import 'cart.dart';
+import 'home_feed.dart';
 
 class RestaurantScreen extends StatefulWidget {
   const RestaurantScreen({super.key, required this.restaurant, this.openItem});
@@ -137,135 +139,35 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
           CustomScrollView(
             controller: _sc,
             slivers: [
+              // The photo, with a frosted sheet rising over its lower edge:
+              // the photo blurs into the page instead of stopping.
               SliverToBoxAdapter(
-                child: ParallaxHero(
-                  controller: _sc,
-                  height: heroH,
-                  child: PlateArt(kind: r.kind, seed: r.seed, height: heroH),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(Sw.pad, 20, Sw.pad, 8),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(child: Text(r.name, style: T.title)),
-                          if (r.verified) ...[
-                            const SizedBox(width: 6),
-                            Icon(
-                              Icons.verified_rounded,
-                              size: 18,
-                              color: Sw.accentInk,
-                            ),
+                child: Stack(
+                  children: [
+                    ParallaxHero(
+                      controller: _sc,
+                      height: heroH,
+                      fadeBottom: false,
+                      child: PlateArt(
+                        kind: r.kind,
+                        seed: r.seed,
+                        height: heroH,
+                      ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.only(top: heroH - _sheetOverlap),
+                      child: _FrostSheet(
+                        child: _Details(
+                          r,
+                          popular: [
+                            for (final m in _items)
+                              if (m.popular && m.available) m,
                           ],
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${r.cuisine} · ${r.area} · ${r.distanceKm} km',
-                        style: T.small.fig,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(r.about, style: T.body),
-                      const SizedBox(height: 16),
-                      ShineCard(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: IntrinsicHeight(
-                          child: Row(
-                            children: [
-                              _stat(
-                                r.rating.toStringAsFixed(1),
-                                '${r.reviewCount} ratings',
-                                star: true,
-                              ),
-                              VerticalDivider(color: Sw.line, width: 1),
-                              _stat(r.eta, 'Delivery time'),
-                              VerticalDivider(color: Sw.line, width: 1),
-                              _stat(
-                                r.deliveryFee == 0 ? 'Free' : mk(r.deliveryFee),
-                                'Delivery fee',
-                              ),
-                            ],
-                          ),
+                          onTrust: () => _trustSheet(r),
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.schedule_rounded,
-                            size: 16,
-                            color: Sw.text3,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            r.open
-                                ? 'Open · closes ${r.closes}'
-                                : 'Closed · opens ${r.opens}',
-                            style: T.small.fig.tint(
-                              r.open ? Sw.text2 : Sw.danger,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text('Minimum ${mk(r.minOrder)}', style: T.small.fig),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      InkWell(
-                        onTap: () => _trustSheet(r),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.shield_outlined,
-                                size: 16,
-                                color: Sw.text3,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Hygiene grade ${r.hygiene} · checked ${r.verifiedOn}',
-                                style: T.small,
-                              ),
-                              const SizedBox(width: 2),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 16,
-                                color: Sw.text3,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (!r.open) ...[
-                        const SizedBox(height: 14),
-                        SwCard(
-                          color: Sw.surface2,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 18,
-                                color: Sw.text2,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Closed now. You can still order and schedule it for after ${r.opens}.',
-                                  style: T.small.tint(Sw.text),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               SliverToBoxAdapter(
@@ -333,8 +235,8 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
             child: HeroBar(
               controller: _sc,
               title: r.name,
-              // The name sits 20 below the hero.
-              titleAt: heroH + 20 - (top + heroBarHeight),
+              // The name sits on the frosted sheet, just inside its top.
+              titleAt: heroH - _sheetOverlap + 22 - (top + heroBarHeight),
               actions: (onImage) => [
                 RoundIcon(
                   Icons.ios_share_rounded,
@@ -357,25 +259,6 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
       ),
     );
   }
-
-  Widget _stat(String value, String label, {bool star = false}) => Expanded(
-    child: Column(
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (star) ...[
-              Icon(Icons.star_rounded, size: 16, color: Sw.star),
-              const SizedBox(width: 3),
-            ],
-            Text(value, style: T.label.fig),
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(label, style: T.meta),
-      ],
-    ),
-  );
 }
 
 /// The section chips' strip.
@@ -744,4 +627,304 @@ class _ItemSheetState extends State<ItemSheet> {
       ),
     );
   }
+}
+
+// ───────────────────────────────────────────────────────────── Header
+
+/// How far the frosted sheet rises over the bottom of the photo.
+const _sheetOverlap = 72.0;
+
+/// The page's top sheet: frosted glass where it lies over the photo,
+/// turning solid page colour below.
+class _FrostSheet extends StatelessWidget {
+  const _FrostSheet({required this.child});
+  final Widget child;
+
+  /// The frosted band: the part over the photo, plus a little to fade out.
+  static const _band = _sheetOverlap + 40;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipPath(
+      clipper: const _DipClipper(),
+      child: Stack(
+        children: [
+          // Blur only the band. A blur over the whole sheet bled the
+          // orange section chip below it back up as a smudge.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: _band,
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Sw.bg.withValues(alpha: 0.5), Sw.bg],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: _band,
+            bottom: 0,
+            child: ColoredBox(color: Sw.bg),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// The sheet's outline: rounded shoulders, and a shallow dip in the middle
+/// of its top edge that the dish on the photo sits down into.
+class _DipClipper extends CustomClipper<Path> {
+  const _DipClipper();
+
+  static const _r = Sw.rSheet;
+  static const _dip = 14.0;
+
+  @override
+  Path getClip(Size s) {
+    final w = s.width;
+    return Path()
+      ..moveTo(0, s.height)
+      ..lineTo(0, _r)
+      ..quadraticBezierTo(0, 0, _r, 0)
+      ..cubicTo(w * 0.3, 0, w * 0.33, _dip, w * 0.5, _dip)
+      ..cubicTo(w * 0.67, _dip, w * 0.7, 0, w - _r, 0)
+      ..quadraticBezierTo(w, 0, w, _r)
+      ..lineTo(w, s.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_DipClipper oldClipper) => false;
+}
+
+/// Name and rating, the delivery facts, the hygiene check, what the kitchen
+/// is about, and its popular dishes.
+class _Details extends StatelessWidget {
+  const _Details(this.r, {required this.popular, required this.onTrust});
+  final Restaurant r;
+  final List<MenuItem> popular;
+  final VoidCallback onTrust;
+
+  @override
+  Widget build(BuildContext context) {
+    final free = r.deliveryFee == 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Sw.pad, 22, Sw.pad, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            r.name,
+                            style: T.title.copyWith(fontSize: 24),
+                          ),
+                        ),
+                        if (r.verified) ...[
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.verified_rounded,
+                            size: 18,
+                            color: Sw.accentInk,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text('${r.cuisine} · ${r.area}', style: T.meta),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.star_rounded, size: 20, color: Sw.star),
+                      const SizedBox(width: 2),
+                      Text(
+                        r.rating.toStringAsFixed(1),
+                        style: T.heading.fig.copyWith(fontSize: 20),
+                      ),
+                    ],
+                  ),
+                  Text('${r.reviewCount} reviews', style: T.meta.fig),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          // The delivery facts, split by thin rules.
+          IntrinsicHeight(
+            child: Row(
+              children: [
+                _fact(
+                  Icons.delivery_dining_outlined,
+                  free ? 'Free delivery' : mk(r.deliveryFee),
+                  free ? Sw.success : null,
+                ),
+                VerticalDivider(color: Sw.lineStrong, width: 1),
+                _fact(Icons.schedule_rounded, r.eta, null),
+                VerticalDivider(color: Sw.lineStrong, width: 1),
+                _fact(Icons.near_me_outlined, '${r.distanceKm} km', null),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          // The hygiene check, in a pill like the reference's rider row.
+          Material(
+            color: Sw.surface1,
+            shape: StadiumBorder(side: BorderSide(color: Sw.line)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTrust,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: Sw.accentSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.shield_outlined,
+                        size: 20,
+                        color: Sw.accentInk,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Hygiene grade ${r.hygiene}',
+                            style: T.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            'Checked by DumaBuy',
+                            style: T.meta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: Sw.surface2,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 22,
+                        color: Sw.text,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Icon(Icons.storefront_outlined, size: 16, color: Sw.text3),
+              const SizedBox(width: 6),
+              Text(
+                r.open
+                    ? 'Open · closes ${r.closes}'
+                    : 'Closed · opens ${r.opens}',
+                style: T.small.fig.tint(r.open ? Sw.text2 : Sw.danger),
+              ),
+              const Spacer(),
+              Text('Minimum ${mk(r.minOrder)}', style: T.small.fig),
+            ],
+          ),
+          if (!r.open) ...[
+            const SizedBox(height: 14),
+            SwCard(
+              color: Sw.surface2,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 18, color: Sw.text2),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Closed now. You can still order and schedule it for after ${r.opens}.',
+                      style: T.small.tint(Sw.text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 22),
+          Text('About', style: T.heading.copyWith(fontSize: 17)),
+          const SizedBox(height: 6),
+          Text(r.about, style: T.small.copyWith(height: 1.55)),
+          if (popular.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            Text('Popular here', style: T.heading.copyWith(fontSize: 17)),
+            const SizedBox(height: 12),
+            DishRow(popular, inset: 0, showKitchen: false),
+          ],
+          const SizedBox(height: 10),
+        ],
+      ),
+    );
+  }
+
+  Widget _fact(IconData icon, String text, Color? tint) => Expanded(
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: 17, color: tint ?? Sw.text2),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: T.small.fig.copyWith(
+              color: tint ?? Sw.text,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

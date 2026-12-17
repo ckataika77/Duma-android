@@ -10,6 +10,7 @@ import '../data/store.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
+import '../widgets/pop_food.dart';
 import '../widgets/ui.dart';
 import 'cart.dart';
 import 'restaurant.dart';
@@ -18,20 +19,6 @@ import 'restaurant.dart';
 // carousel, quick picks, and restaurants two to a row.
 
 // ───────────────────────────────────────────────────────────── Promos
-
-/// Which picture sits behind each promo. The feast is the one hero shot;
-/// the others reuse the food photos.
-Widget _promoPicture(Coupon c, int i) => switch (c.code) {
-  'DUMA20' => Image.asset(
-    'assets/promo/feast.jpg',
-    fit: BoxFit.cover,
-    cacheWidth: 1000,
-    errorBuilder: (_, _, _) => ColoredBox(color: Sw.surface2),
-  ),
-  'FREEDEL' => const PlateArt(kind: DishKind.burger, seed: 1),
-  'LUNCH1500' => const PlateArt(kind: DishKind.nsima, seed: 0),
-  _ => PlateArt(kind: DishKind.values[i % DishKind.values.length], seed: i),
-};
 
 /// Live promo codes, one per slide. Swipes by hand, and moves on by itself
 /// every few seconds unless the user is touching it or has reduced motion on.
@@ -79,7 +66,7 @@ class _PromoCarouselState extends State<PromoCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: 172,
+          height: 172 + _popRise,
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
               // Hold the timer while a finger is on it.
@@ -130,6 +117,20 @@ class _PromoCarouselState extends State<PromoCarousel> {
   }
 }
 
+/// The offer in a few words, set big: the full terms are on the Offers tab.
+String _headline(Coupon c) => switch (c.type) {
+  CouponType.percent => '${c.value}% off',
+  CouponType.flat => '${mk(c.value)} off',
+  CouponType.freeDelivery => 'Free delivery',
+};
+
+/// How far the food rises above the top of a promo card.
+const _popRise = 34.0;
+
+/// Card colours, in turn: DumaBuy orange, then a warm yellow. Both carry
+/// black text.
+const _promoColors = [Sw.accent, Color(0xFFFFC23D)];
+
 class _PromoSlide extends StatelessWidget {
   const _PromoSlide(this.c, {required this.index});
   final Coupon c;
@@ -142,94 +143,129 @@ class _PromoSlide extends StatelessWidget {
         ? 'Ends today'
         : days == 1
         ? 'Ends tomorrow'
-        : 'Ends in $days days';
+        : '$days days left';
+    const ink = Sw.onAccent;
     return Semantics(
       button: true,
       label: '${c.title}. Code ${c.code}. $ends',
       excludeSemantics: true,
       child: PressScale(
         scale: 0.98,
-        child: Material(
-          color: Sw.surface1,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Sw.rCard),
-          ),
-          child: InkWell(
-            onTap: () => go(context, const CouponsScreen()),
-            child: Stack(
-              fit: StackFit.expand,
+        child: GestureDetector(
+          onTap: () => go(context, const CouponsScreen()),
+          child: LayoutBuilder(
+            builder: (context, box) => Stack(
+              clipBehavior: Clip.none,
               children: [
-                _promoPicture(c, index),
-                // A dark shelf on the left so the words sit on calm space.
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      stops: const [0, 0.55, 1],
-                      colors: [
-                        Palette.dark.bg.withValues(alpha: 0.92),
-                        Palette.dark.bg.withValues(alpha: 0.6),
-                        Palette.dark.bg.withValues(alpha: 0.05),
-                      ],
+                // The card itself sits below a strip of headroom that the
+                // food rises into.
+                Positioned.fill(
+                  top: _popRise,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: _promoColors[index % _promoColors.length],
+                      borderRadius: BorderRadius.circular(Sw.rCard),
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: CodeCap(c.code),
-                  ),
-                ),
-                // The offer on a frosted band that runs edge to edge along
-                // the bottom: the photo shows through, softened.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  // Rounded like the card's bottom corners: the blur would
-                  // otherwise spill past them as square corners.
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(
-                      bottom: Radius.circular(Sw.rCard),
-                    ),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                        decoration: BoxDecoration(
-                          color: Palette.dark.bg.withValues(alpha: 0.3),
-                        ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 0, 16),
+                      child: FractionallySizedBox(
+                        widthFactor: 0.54,
+                        alignment: Alignment.centerLeft,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            FractionallySizedBox(
-                              widthFactor: 0.68,
+                            Row(
+                              spacing: 8,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: ink,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    c.code,
+                                    style: T.meta.fig.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    ends,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: T.meta.fig.copyWith(
+                                      color: ink,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                c.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                                _headline(c),
+                                maxLines: 1,
                                 style: T.heading.copyWith(
-                                  fontSize: 18,
-                                  height: 1.2,
-                                  color: Palette.dark.text,
+                                  fontSize: 24,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.w700,
+                                  color: ink,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 3),
                             Text(
-                              'Over ${mk(c.minSpend)} · $ends',
-                              style: T.meta.fig.tint(Palette.dark.text2),
+                              'On orders over ${mk(c.minSpend)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: T.meta.fig.tint(
+                                ink.withValues(alpha: 0.7),
+                              ),
+                            ),
+                            const Spacer(),
+                            Container(
+                              height: 32,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Center(
+                                widthFactor: 1,
+                                child: Text(
+                                  'Get offer',
+                                  style: T.small.copyWith(
+                                    color: ink,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
                     ),
                   ),
+                ),
+                // The food: taller than the card, so its top breaks out.
+                Positioned(
+                  top: 0,
+                  bottom: 6,
+                  right: -10,
+                  width: box.maxWidth * 0.48,
+                  child: PopFood(popFoodFor(c, index), phase: index * 0.37),
                 ),
               ],
             ),
@@ -289,14 +325,22 @@ class QuickPicks extends StatelessWidget {
             photos.add(foodPhoto(m.kind, m.seed)))
           m,
     ].take(10).toList();
-    return DishRow(picks);
+    return PopularRow(picks);
   }
 }
 
 /// Dishes in a sideways row; tap one to choose options and add it.
 class DishRow extends StatelessWidget {
-  const DishRow(this.items, {super.key, this.inset = Sw.pad});
+  const DishRow(
+    this.items, {
+    super.key,
+    this.inset = Sw.pad,
+    this.showKitchen = true,
+  });
   final List<MenuItem> items;
+
+  /// Name the kitchen under each dish; off on a kitchen's own page.
+  final bool showKitchen;
 
   /// Side padding. Inside an already padded page pass 0; the row is not
   /// clipped, so it still scrolls out to the screen edge.
@@ -313,15 +357,19 @@ class DishRow extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: inset),
         itemCount: items.length,
         separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => FadeRise(index: i, child: _Pick(items[i])),
+        itemBuilder: (_, i) => FadeRise(
+          index: i,
+          child: _Pick(items[i], showKitchen: showKitchen),
+        ),
       ),
     );
   }
 }
 
 class _Pick extends StatelessWidget {
-  const _Pick(this.m);
+  const _Pick(this.m, {required this.showKitchen});
   final MenuItem m;
+  final bool showKitchen;
 
   @override
   Widget build(BuildContext context) {
@@ -407,7 +455,9 @@ class _Pick extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  '${mk(m.price)} · ${restaurantById(m.restaurantId).name}',
+                  showKitchen
+                      ? '${mk(m.price)} · ${restaurantById(m.restaurantId).name}'
+                      : mk(m.price),
                   style: T.meta.fig,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -419,6 +469,332 @@ class _Pick extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Popular dishes as big cards: time and delivery on top, the name in
+/// alternating weights, the price, the dish on a round plate breaking out on
+/// the right, and a cart button. A dish on discount also shows its offer;
+/// the rest show where it's from, so no card claims a deal it doesn't have.
+class PopularRow extends StatelessWidget {
+  const PopularRow(this.items, {super.key});
+  final List<MenuItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 236,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (_, i) =>
+            FadeRise(index: i, child: _PopularCard(items[i])),
+      ),
+    );
+  }
+}
+
+class _PopularCard extends StatelessWidget {
+  const _PopularCard(this.m);
+  final MenuItem m;
+
+  static const _plate = 150.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = restaurantById(m.restaurantId);
+    final qty = context.store.qtyOf(m.id);
+    final free = r.deliveryFee == 0;
+    final words = m.name.split(' ');
+    return Semantics(
+      button: true,
+      label: [
+        m.name,
+        mk(m.price),
+        if (m.dealPercent > 0) '${m.dealPercent}% off',
+        'from ${r.name}',
+      ].join(', '),
+      excludeSemantics: true,
+      child: PressScale(
+        scale: 0.97,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openItemSheet(context, m),
+          child: Container(
+            width: 272,
+            decoration: BoxDecoration(
+              color: Sw.surface1,
+              borderRadius: BorderRadius.circular(Sw.rCard + 4),
+              border: Border.all(color: Sw.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                // The plate, half off the right edge.
+                Positioned(
+                  right: -38,
+                  top: 64,
+                  child: Container(
+                    width: _plate,
+                    height: _plate,
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Sw.surface1,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.18),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: ClipOval(
+                      child: PlateArt(
+                        kind: m.kind,
+                        seed: m.seed,
+                        height: _plate,
+                        width: _plate,
+                      ),
+                    ),
+                  ),
+                ),
+                // A tag riding on the plate's rim.
+                Positioned(
+                  right: 70,
+                  top: 70,
+                  child: _RimTag(
+                    icon: Icons.star_rounded,
+                    text: r.rating.toStringAsFixed(1),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            height: 28,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: Sw.text,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.schedule_rounded,
+                                  size: 14,
+                                  color: Sw.bg,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '${r.etaMin}–${r.etaMax} min',
+                                  style: T.meta.fig.copyWith(
+                                    color: Sw.bg,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.delivery_dining_outlined,
+                            size: 16,
+                            color: free ? Sw.success : Sw.text3,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              free ? 'Free delivery' : mk(r.deliveryFee),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: T.meta.fig.tint(
+                                free ? Sw.success : Sw.text3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      // Name in alternating weights, as in the reference.
+                      SizedBox(
+                        width: 140,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              for (final (i, w) in words.indexed)
+                                TextSpan(
+                                  text: i == words.length - 1 ? w : '$w ',
+                                  style: TextStyle(
+                                    fontWeight: i.isEven
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                    color: i.isEven ? Sw.text : Sw.text3,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: T.heading.copyWith(fontSize: 18, height: 1.2),
+                        ),
+                      ),
+                      const Spacer(),
+                      // The old price on its own line, clear of the plate.
+                      if (m.wasPrice != null)
+                        Text(
+                          mk(m.wasPrice!),
+                          style: T.meta.fig.copyWith(
+                            decoration: TextDecoration.lineThrough,
+                          ),
+                        ),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'MK ',
+                              style: T.meta.fig.copyWith(
+                                color: Sw.accentInk,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            TextSpan(
+                              text: mk(m.price).replaceFirst('MK ', ''),
+                              style: T.heading.fig.copyWith(fontSize: 22),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      // The offer, when there is one; else the kitchen. The
+                      // cart button sits at the end either way.
+                      // Frosted, so the plate shows through where it
+                      // passes behind.
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                          child: Container(
+                            height: 52,
+                            padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
+                            decoration: BoxDecoration(
+                              color: Sw.surface2.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: Sw.line),
+                            ),
+                            child: Row(
+                              children: [
+                                if (m.dealPercent > 0) ...[
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: Sw.surface1,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      Icons.discount_rounded,
+                                      size: 19,
+                                      color: Sw.accentInk,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ] else
+                                  const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        m.dealPercent > 0
+                                            ? 'Special offer'
+                                            : 'From',
+                                        style: T.meta.copyWith(fontSize: 11),
+                                      ),
+                                      Text(
+                                        m.dealPercent > 0
+                                            ? '${m.dealPercent}% off'
+                                            : r.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: T.label.copyWith(fontSize: 14),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                AnimatedContainer(
+                                  duration: Sw.fast,
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: Sw.accent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: qty > 0
+                                      ? Text(
+                                          '$qty',
+                                          style: T.label.fig.copyWith(
+                                            color: Sw.onAccent,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.add_shopping_cart_rounded,
+                                          size: 20,
+                                          color: Sw.onAccent,
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A small frosted label sitting on a plate's rim.
+class _RimTag extends StatelessWidget {
+  const _RimTag({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(999),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        color: Sw.surface1.withValues(alpha: 0.7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: Sw.star),
+            const SizedBox(width: 3),
+            Text(text, style: T.meta.fig.medium.tint(Sw.text)),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 // ───────────────────────────────────────────────────────────── Grid
@@ -490,127 +866,139 @@ class RestaurantTile extends StatelessWidget {
     final fav = context.store.isFavourite(r.id);
     final free = r.deliveryFee == 0;
     // The card grows into the restaurant page and shrinks back into place
-    // on the way out (evens' OpenContainer).
-    return PressScale(
-      child: OpenContainer<void>(
-        transitionDuration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 420),
-        transitionType: ContainerTransitionType.fadeThrough,
-        closedColor: Sw.surface1,
-        openColor: Sw.bg,
-        middleColor: Sw.bg,
-        closedElevation: 0,
-        openElevation: 0,
-        closedShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Sw.rCard - 4),
-          side: BorderSide(color: Sw.line),
-        ),
-        openBuilder: (_, _) => RestaurantScreen(restaurant: r, openItem: dish),
-        closedBuilder: (context, open) => InkWell(
-          onTap: open,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
-                children: [
-                  PlateArt(
-                    kind: r.kind,
-                    seed: r.seed,
-                    height: 116,
-                    dim: !r.open,
-                  ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: RoundIcon(
-                      fav
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 32,
-                      onImage: true,
-                      tooltip: fav
-                          ? 'Remove from favourites'
-                          : 'Save to favourites',
-                      color: fav ? Sw.accent : Colors.white,
-                      onTap: () => context.act.toggleFavourite(r.id),
-                    ),
-                  ),
-                  if (!r.open)
-                    Positioned(
-                      left: 8,
-                      bottom: 8,
-                      child: _Tag('Opens ${r.opens}'),
-                    )
-                  else if (r.isNew)
-                    const Positioned(left: 8, top: 8, child: _Tag('New')),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    // on the way out (evens' OpenContainer). The press shrink lives inside
+    // the container: OpenContainer measures the card with its transforms,
+    // so a shrunk card would be laid out too small for the first frames and
+    // overflow at the bottom.
+    return OpenContainer<void>(
+      transitionDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 420),
+      transitionType: ContainerTransitionType.fadeThrough,
+      // The card's own colour and border are drawn inside, so they shrink
+      // with it on press.
+      closedColor: Colors.transparent,
+      openColor: Sw.bg,
+      middleColor: Sw.bg,
+      closedElevation: 0,
+      openElevation: 0,
+      closedShape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Sw.rCard - 4),
+      ),
+      openBuilder: (_, _) => RestaurantScreen(restaurant: r, openItem: dish),
+      closedBuilder: (context, open) => PressScale(
+        child: Material(
+          color: Sw.surface1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Sw.rCard - 4),
+            side: BorderSide(color: Sw.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: open,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Stack(
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            r.name,
-                            style: T.label.copyWith(fontSize: 14),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (r.verified) ...[
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.verified_rounded,
-                            size: 14,
-                            color: Sw.accentInk,
-                          ),
-                        ],
-                      ],
+                    PlateArt(
+                      kind: r.kind,
+                      seed: r.seed,
+                      height: 116,
+                      dim: !r.open,
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Icon(Icons.star_rounded, size: 14, color: Sw.star),
-                        const SizedBox(width: 2),
-                        Text(
-                          r.rating.toStringAsFixed(1),
-                          style: T.meta.fig.medium.tint(Sw.text),
-                        ),
-                        Flexible(
-                          child: Text(
-                            ' · ${r.eta}',
-                            style: T.meta.fig,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    if (dish != null)
-                      Text(
-                        '${dish!.name} · ${mk(dish!.price)}',
-                        style: T.meta.fig.medium.tint(Sw.accentInk),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    else
-                      Text(
-                        free
-                            ? 'Free delivery'
-                            : '${mk(r.deliveryFee)} delivery',
-                        style: T.meta.fig.tint(free ? Sw.success : Sw.text3),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: RoundIcon(
+                        fav
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 32,
+                        onImage: true,
+                        tooltip: fav
+                            ? 'Remove from favourites'
+                            : 'Save to favourites',
+                        color: fav ? Sw.accent : Colors.white,
+                        onTap: () => context.act.toggleFavourite(r.id),
                       ),
+                    ),
+                    if (!r.open)
+                      Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: _Tag('Opens ${r.opens}'),
+                      )
+                    else if (r.isNew)
+                      const Positioned(left: 8, top: 8, child: _Tag('New')),
                   ],
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              r.name,
+                              style: T.label.copyWith(fontSize: 14),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (r.verified) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 14,
+                              color: Sw.accentInk,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Icon(Icons.star_rounded, size: 14, color: Sw.star),
+                          const SizedBox(width: 2),
+                          Text(
+                            r.rating.toStringAsFixed(1),
+                            style: T.meta.fig.medium.tint(Sw.text),
+                          ),
+                          Flexible(
+                            child: Text(
+                              ' · ${r.eta}',
+                              style: T.meta.fig,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      if (dish != null)
+                        Text(
+                          '${dish!.name} · ${mk(dish!.price)}',
+                          style: T.meta.fig.medium.tint(Sw.accentInk),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )
+                      else
+                        Text(
+                          free
+                              ? 'Free delivery'
+                              : '${mk(r.deliveryFee)} delivery',
+                          style: T.meta.fig.tint(free ? Sw.success : Sw.text3),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
