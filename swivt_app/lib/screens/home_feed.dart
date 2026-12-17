@@ -844,7 +844,7 @@ class _BrandCard extends StatelessWidget {
                   width: 112,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: r.logoBg ?? Colors.white,
                     borderRadius: BorderRadius.circular(Sw.rCard - 6),
                     border: Border.all(color: Sw.line),
                   ),
@@ -1040,7 +1040,7 @@ class RestaurantTile extends StatelessWidget {
                         TextSpan(
                           text: r.name,
                           children: [
-                            if (r.verified)
+                            if (showVerifiedBadge && r.verified)
                               WidgetSpan(
                                 alignment: PlaceholderAlignment.middle,
                                 child: Padding(

@@ -182,6 +182,41 @@ class Road {
 
 final _roads = <String, Road>{};
 
+/// The shortest of OSRM's driving routes from [a] to [b], or null.
+Future<Road?> _osrmRoute(LatLng a, LatLng b) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final uri = Uri.https(
+      'router.project-osrm.org',
+      '/route/v1/driving/${a.longitude},${a.latitude};${b.longitude},${b.latitude}',
+      {'alternatives': 'true', 'overview': 'full', 'geometries': 'polyline'},
+    );
+    final response = await (await client.getUrl(
+      uri,
+    )).close().timeout(const Duration(seconds: 8));
+    final body = await response
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 8));
+    final reply = jsonDecode(body) as Map<String, dynamic>;
+    if (reply['code'] != 'Ok') return null;
+    Map<String, dynamic>? best;
+    for (final r in (reply['routes'] as List).cast<Map<String, dynamic>>()) {
+      if (best == null || (r['distance'] as num) < (best['distance'] as num)) {
+        best = r;
+      }
+    }
+    if (best == null) return null;
+    return Road(
+      decodePolyline(best['geometry'] as String),
+      km: (best['distance'] as num) / 1000,
+      minutes: (best['duration'] as num) / 60,
+    );
+  } finally {
+    client.close(force: true);
+  }
+}
+
 /// The shortest road route from [a] to [b].
 /// Kept for the session, so a trip is fetched once.
 Future<Road> roadBetween(LatLng a, LatLng b) async {
@@ -195,16 +230,30 @@ Future<Road> roadBetween(LatLng a, LatLng b) async {
       'mode': 'driving',
       'alternatives': 'true',
     });
-    final best = shortestRoute(reply['routes'] as List);
-    if (best == null) throw StateError('No route');
-    return _roads[id] = Road(
-      decodePolyline(best.line),
-      km: best.km,
-      minutes: best.minutes,
+    final best = reply['status'] == 'OK'
+        ? shortestRoute(reply['routes'] as List)
+        : null;
+    if (best != null) {
+      return _roads[id] = Road(
+        decodePolyline(best.line),
+        km: best.km,
+        minutes: best.minutes,
+      );
+    }
+    debugPrint(
+      'Google directions: ${reply['status']} ${reply['error_message'] ?? ''}',
     );
   } catch (e) {
-    debugPrint('Directions failed, drawing a straight line: $e');
-    // Not cached, so the next look tries the roads again.
-    return Road(straightLine(a, b), estimate: true);
+    debugPrint('Google directions failed: $e');
   }
+  // Google refuses routes until billing is on for the Maps project; the
+  // OpenStreetMap router still gives real roads.
+  try {
+    final osm = await _osrmRoute(a, b);
+    if (osm != null) return _roads[id] = osm;
+  } catch (e) {
+    debugPrint('OSRM failed, drawing a straight line: $e');
+  }
+  // Not cached, so the next look tries the roads again.
+  return Road(straightLine(a, b), estimate: true);
 }

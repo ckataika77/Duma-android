@@ -472,9 +472,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
 
     if (outFile == null) {
       setState(() => _exporting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Couldn't save the cropped photo.")),
-      );
+      toast(context, "Couldn't save the cropped photo.");
       return;
     }
     Navigator.of(context).pop<File?>(outFile);

@@ -84,6 +84,8 @@ class PlateArt extends StatelessWidget {
 /// The hand-over QR. A real, scannable code: the rider app reads [data]
 /// (`orderId:code`) with the camera. Dark modules on warm white so phone
 /// cameras pick it up even at low screen brightness.
+const _qrInk = Color(0xFF14110D);
+
 class QrArt extends StatelessWidget {
   const QrArt(this.data, {super.key, this.size = 180});
   final String data;
@@ -101,16 +103,23 @@ class QrArt extends StatelessWidget {
         decoration: BoxDecoration(
           color: Sw.warmWhite,
           borderRadius: BorderRadius.circular(18),
+          // Sets the white card off a light page.
+          border: Border.all(color: Sw.lineStrong),
         ),
         child: QrImageView(
           data: data,
           padding: EdgeInsets.zero,
           backgroundColor: Sw.warmWhite,
           errorCorrectionLevel: QrErrorCorrectLevel.M,
-          eyeStyle: QrEyeStyle(eyeShape: QrEyeShape.square, color: Sw.bg),
-          dataModuleStyle: QrDataModuleStyle(
+          // Always near-black: a scanner needs dark on light, whatever
+          // the app's theme.
+          eyeStyle: const QrEyeStyle(
+            eyeShape: QrEyeShape.square,
+            color: _qrInk,
+          ),
+          dataModuleStyle: const QrDataModuleStyle(
             dataModuleShape: QrDataModuleShape.square,
-            color: Sw.bg,
+            color: _qrInk,
           ),
         ),
       ),

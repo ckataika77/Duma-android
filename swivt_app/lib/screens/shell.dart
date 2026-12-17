@@ -16,9 +16,12 @@ import '../widgets/count_badge.dart';
 import '../widgets/ui.dart';
 
 /// Bottom-of-screen space that clears the floating nav (and the cart bar).
+/// Whether the floating "View cart" bar shows above the nav on Home.
+const _cartBarOnHome = false;
+
 double shellBottomInset(BuildContext context) =>
     MediaQuery.viewPaddingOf(context).bottom +
-    (context.store.cartCount > 0 ? 180 : 120);
+    (_cartBarOnHome && context.store.cartCount > 0 ? 180 : 120);
 
 class ShellScreen extends StatefulWidget {
   const ShellScreen({super.key, this.initialTab = 0});
@@ -117,7 +120,9 @@ class ShellScreenState extends State<ShellScreen> {
                   AnimatedSize(
                     duration: Sw.med,
                     curve: Sw.ease,
-                    child: s.cartCount > 0 && tab == 0
+                    // Hidden for now: the cart button in Home's top bar
+                    // carries the count. Set _cartBarOnHome to bring it back.
+                    child: _cartBarOnHome && s.cartCount > 0 && tab == 0
                         ? const Padding(
                             padding: EdgeInsets.only(bottom: 10),
                             child: CartBar(),

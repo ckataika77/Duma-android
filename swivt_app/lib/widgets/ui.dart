@@ -1257,12 +1257,134 @@ Future<R?> showSwSheet<R>(
   );
 }
 
+/// Whether the verified tick shows beside restaurant names. Off for now;
+/// the hygiene card on each restaurant page still says it was checked.
+const showVerifiedBadge = false;
+
+/// The toast on screen, if any; a new one replaces it.
+OverlayEntry? _toast;
+
+/// A short message that drops in from the top, clear of the buttons at the
+/// bottom. Tap it or flick it up to dismiss it; it goes by itself after a
+/// few seconds. Touches outside it pass straight through.
 void toast(BuildContext context, String message) {
-  final m = ScaffoldMessenger.of(context);
-  m.hideCurrentSnackBar();
-  m.showSnackBar(
-    SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _toast?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => _Toast(
+      message: message,
+      onGone: () {
+        if (_toast == entry) _toast = null;
+        if (entry.mounted) entry.remove();
+      },
+    ),
   );
+  _toast = entry;
+  overlay.insert(entry);
+}
+
+class _Toast extends StatefulWidget {
+  const _Toast({required this.message, required this.onGone});
+  final String message;
+  final VoidCallback onGone;
+
+  @override
+  State<_Toast> createState() => _ToastState();
+}
+
+class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
+  late final _in = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    reverseDuration: const Duration(milliseconds: 180),
+  );
+  Timer? _timer;
+  bool _leaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _in.forward();
+    _timer = Timer(const Duration(milliseconds: 2800), _dismiss);
+  }
+
+  Future<void> _dismiss() async {
+    if (_leaving || !mounted) return;
+    _leaving = true;
+    _timer?.cancel();
+    await _in.reverse();
+    widget.onGone();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _in.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final curve = CurvedAnimation(parent: _in, curve: Curves.easeOutCubic);
+    return Positioned(
+      top: top + 8,
+      left: 16,
+      right: 16,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, -1.4),
+          end: Offset.zero,
+        ).animate(curve),
+        child: FadeTransition(
+          opacity: curve,
+          child: Dismissible(
+            key: const ValueKey('toast'),
+            direction: DismissDirection.up,
+            onDismissed: (_) {
+              _leaving = true;
+              _timer?.cancel();
+              widget.onGone();
+            },
+            child: Semantics(
+              liveRegion: true,
+              button: true,
+              hint: 'Tap to dismiss',
+              child: GestureDetector(
+                onTap: _dismiss,
+                child: Material(
+                  color: Sw.surface2,
+                  elevation: 8,
+                  shadowColor: Colors.black54,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.message,
+                            style: T.small.copyWith(
+                              color: Sw.text,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(Icons.close_rounded, size: 18, color: Sw.text3),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The evens confirm sheet: handle, centred title and body, then a narrow

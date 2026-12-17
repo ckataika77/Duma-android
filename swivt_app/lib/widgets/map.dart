@@ -31,6 +31,8 @@ class MapArt extends StatelessWidget {
     this.pinOnly = false,
     this.pickupLeg = false,
     this.interactive = true,
+    this.topInset = 60,
+    this.bottomInset = 0,
   });
 
   final double? progress;
@@ -39,6 +41,12 @@ class MapArt extends StatelessWidget {
   final bool pinOnly;
   final bool pickupLeg;
   final bool interactive;
+
+  /// Room kept clear for what floats over the top and bottom of the map, so
+  /// the trip is framed in the part that shows and the controls sit above a
+  /// sheet.
+  final double topInset;
+  final double bottomInset;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +65,8 @@ class MapArt extends StatelessWidget {
           pinOnly: pinOnly,
           pickupLeg: pickupLeg,
           interactive: interactive,
+          topInset: topInset,
+          bottomInset: bottomInset,
         ),
       ),
     );
@@ -70,6 +80,8 @@ class _SwMap extends StatefulWidget {
     required this.pinOnly,
     required this.pickupLeg,
     required this.interactive,
+    required this.topInset,
+    required this.bottomInset,
   });
 
   final Trip trip;
@@ -77,6 +89,8 @@ class _SwMap extends StatefulWidget {
   final bool pinOnly;
   final bool pickupLeg;
   final bool interactive;
+  final double topInset;
+  final double bottomInset;
 
   @override
   State<_SwMap> createState() => _SwMapState();
@@ -269,7 +283,9 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
       },
       style: swMapStyle,
       // Room for the controls that float over the top of the map.
-      padding: pinOnly ? EdgeInsets.zero : const EdgeInsets.only(top: 60),
+      padding: pinOnly
+          ? EdgeInsets.zero
+          : EdgeInsets.only(top: widget.topInset, bottom: widget.bottomInset),
       // The map takes every drag it gets, rather than the page scrolling.
       gestureRecognizers: interactive
           ? {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)}
@@ -342,7 +358,7 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
         ? null
         : Positioned(
             left: 12,
-            bottom: 12,
+            bottom: 12 + widget.bottomInset,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
@@ -371,7 +387,7 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
         ?chip,
         Positioned(
           right: 12,
-          bottom: 12,
+          bottom: 12 + widget.bottomInset,
           child: Material(
             color: Sw.surface1,
             shape: CircleBorder(side: BorderSide(color: Sw.line)),

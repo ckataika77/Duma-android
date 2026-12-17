@@ -55,6 +55,7 @@ class Restaurant {
     this.phone = '+265 99 840 1120',
     this.logo,
     this.nameFont,
+    this.logoBg,
   });
 
   final String id;
@@ -87,6 +88,9 @@ class Restaurant {
   /// A bundled font family for the kitchen's name on its own page, to match
   /// its brand. Null uses the app's title style.
   final String? nameFont;
+
+  /// What the logo sits on, for logos drawn in white. Null is white.
+  final Color? logoBg;
 
   /// Up to two initials from the name, for when there is no logo.
   String get initials => name

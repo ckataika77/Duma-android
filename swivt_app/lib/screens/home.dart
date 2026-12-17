@@ -1196,7 +1196,7 @@ class RestaurantCard extends StatelessWidget {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        if (r.verified) ...[
+                                        if (showVerifiedBadge && r.verified) ...[
                                           const SizedBox(width: 4),
                                           Icon(
                                             Icons.verified_rounded,

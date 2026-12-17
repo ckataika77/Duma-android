@@ -500,7 +500,6 @@ class _ItemSheetState extends State<ItemSheet> {
 
   Future<void> _add() async {
     final s = context.act;
-    final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
     final line = CartLine(
       item: widget.item,
@@ -520,11 +519,11 @@ class _ItemSheetState extends State<ItemSheet> {
       if (!ok) return;
       s.addToCart(line, replace: true);
     }
+    if (!mounted) return;
+    // Shown before the sheet closes, while this context can still reach
+    // the app's overlay.
+    toast(context, '$_qty× ${widget.item.name} added to your cart');
     nav.pop();
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(content: Text('$_qty× ${widget.item.name} added to your cart')),
-    );
   }
 
   @override
@@ -806,7 +805,7 @@ class _Details extends StatelessWidget {
                         ),
                 ),
               ),
-              if (r.verified) ...[
+              if (showVerifiedBadge && r.verified) ...[
                 const SizedBox(width: 6),
                 Icon(Icons.verified_rounded, size: 18, color: Sw.accentInk),
               ],
@@ -1016,7 +1015,8 @@ class KitchenLogo extends StatelessWidget {
       ),
       child: ClipOval(
         child: r.logo != null
-            ? Padding(
+            ? Container(
+                color: r.logoBg ?? Colors.white,
                 // Brand marks are rarely round: show the whole mark inside
                 // the ring instead of cropping it.
                 padding: EdgeInsets.all(inner * 0.08),
