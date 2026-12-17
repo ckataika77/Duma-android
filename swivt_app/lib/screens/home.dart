@@ -30,18 +30,29 @@ class _Filters {
     this.sort = _Sort.nearest,
     this.openNow = false,
     this.freeDelivery = false,
+    this.topRated = false,
   });
   final _Sort sort;
   final bool openNow;
   final bool freeDelivery;
+
+  /// Only places rated 4.5 or more; set from the quick chips.
+  final bool topRated;
   int get count =>
       (sort != _Sort.nearest ? 1 : 0) +
       (openNow ? 1 : 0) +
-      (freeDelivery ? 1 : 0);
-  _Filters copy({_Sort? sort, bool? openNow, bool? freeDelivery}) => _Filters(
+      (freeDelivery ? 1 : 0) +
+      (topRated ? 1 : 0);
+  _Filters copy({
+    _Sort? sort,
+    bool? openNow,
+    bool? freeDelivery,
+    bool? topRated,
+  }) => _Filters(
     sort: sort ?? this.sort,
     openNow: openNow ?? this.openNow,
     freeDelivery: freeDelivery ?? this.freeDelivery,
+    topRated: topRated ?? this.topRated,
   );
 }
 
@@ -105,6 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_category != null && !r.categoryIds.contains(_category)) return false;
       if (f.openNow && !r.open) return false;
       if (f.freeDelivery && r.deliveryFee != 0) return false;
+      if (f.topRated && r.rating < 4.5) return false;
       if (q.isEmpty) return true;
       if (r.name.toLowerCase().contains(q) ||
           r.cuisine.toLowerCase().contains(q)) {
@@ -241,28 +253,34 @@ class _HomeScreenState extends State<HomeScreen> {
                 // Bold, light, bold, with a little accent spark on the end.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(Sw.pad, 2, Sw.pad, 0),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        const TextSpan(text: 'What\u2019s '),
-                        TextSpan(
-                          text: 'Your Craving ',
-                          style: TextStyle(
-                            color: Sw.text3,
-                            fontWeight: FontWeight.w400,
+                  // One line on any width: it shrinks before it wraps.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: 'What\u2019s '),
+                          TextSpan(
+                            text: 'Your Craving ',
+                            style: TextStyle(
+                              color: Sw.text3,
+                              fontWeight: FontWeight.w400,
+                            ),
                           ),
-                        ),
-                        const TextSpan(text: 'Today?'),
-                        const WidgetSpan(
-                          alignment: PlaceholderAlignment.top,
-                          child: _Spark(size: 14),
-                        ),
-                      ],
-                    ),
-                    style: T.display.copyWith(
-                      fontSize: 30,
-                      letterSpacing: -1.1,
-                      height: 1.1,
+                          const TextSpan(text: 'Today?'),
+                          const WidgetSpan(
+                            alignment: PlaceholderAlignment.top,
+                            child: _Spark(size: 14),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      style: T.display.copyWith(
+                        fontSize: 30,
+                        letterSpacing: -1.1,
+                        height: 1.1,
+                      ),
                     ),
                   ),
                 ),
@@ -385,53 +403,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   const HomeFeedSkeleton()
                 else ...[
                   if (!searching) ...[
-                    const SizedBox(height: 20),
+                    // The carousel already leaves room above the cards for
+                    // the food that rises out of them.
+                    const SizedBox(height: 4),
                     const PromoCarousel(),
                   ],
-                  // Categories: label with "All categories" on one line.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Sw.pad, 24, 12, 6),
-                    child: Row(
-                      children: [
-                        Text(
-                          'CATEGORIES',
-                          style: T.caps.copyWith(letterSpacing: 1.2),
-                        ),
-                        const Spacer(),
-                        PressScale(
-                          scale: 0.95,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _allCategories,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 12,
-                              ),
-                              child: Row(
-                                children: [
-                                  Text(
-                                    'All categories',
-                                    style: T.small.copyWith(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Sw.text,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 2),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 18,
-                                    color: Sw.text2,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _SectionHead('Category', top: 24, onSeeAll: _allCategories),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
@@ -440,14 +417,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         _CategoryPill(
                           'All',
-                          icon: Icons.restaurant_rounded,
                           selected: _category == null,
                           onTap: () => setState(() => _category = null),
                         ),
                         for (final c in categories)
                           _CategoryPill(
                             c.name,
-                            icon: c.icon,
+                            photo: foodPhoto(c.kind, 0),
                             selected: _category == c.id,
                             onTap: () => setState(() => _category = c.id),
                           ),
@@ -455,37 +431,26 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   if (browsing) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Sw.pad,
-                        28,
-                        Sw.pad,
-                        14,
-                      ),
-                      child: Text('POPULAR RIGHT NOW', style: T.caps),
-                    ),
+                    const _SectionHead('Big brands near you', top: 24),
+                    const BrandRow(),
+                    const _SectionHead('Popular right now', top: 20),
+                    const SizedBox(height: 8),
                     const QuickPicks(),
                   ],
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Sw.pad, 28, Sw.pad, 0),
-                    child: Row(
-                      children: [
-                        Text(
-                          (searching
-                                  ? 'Results'
-                                  : _category == null
-                                  ? 'All restaurants'
-                                  : categoryById(_category!).name)
-                              .toUpperCase(),
-                          style: T.caps,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${list.length}',
-                          style: T.caps.copyWith(color: Sw.text4),
-                        ),
-                      ],
-                    ),
+                  _SectionHead(
+                    searching
+                        ? 'Results'
+                        : _category == null
+                        ? 'All restaurants'
+                        : categoryById(_category!).name,
+                    count: list.length,
+                    top: 24,
+                  ),
+                  const SizedBox(height: 6),
+                  _QuickFilters(
+                    filters: _filters,
+                    onSort: _openFilters,
+                    onChanged: (f) => setState(() => _filters = f),
                   ),
                   const SizedBox(height: 14),
                   if (list.isEmpty)
@@ -1339,12 +1304,14 @@ Future<void> reorderFlow(BuildContext context, Order o) async {
 class _CategoryPill extends StatelessWidget {
   const _CategoryPill(
     this.label, {
-    required this.icon,
+    this.photo,
     required this.selected,
     required this.onTap,
   });
   final String label;
-  final IconData icon;
+
+  /// A food photo for the category; null shows a fork and knife.
+  final String? photo;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1355,69 +1322,225 @@ class _CategoryPill extends StatelessWidget {
       selected: selected,
       label: label,
       excludeSemantics: true,
-      child: Tooltip(
-        message: label,
-        // The picked pill already shows its name.
-        triggerMode: selected ? TooltipTriggerMode.manual : null,
-        child: PressScale(
-          scale: 0.94,
-          child: GestureDetector(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onTap();
-            },
-            child: AnimatedContainer(
-              duration: Sw.med,
-              curve: Sw.ease,
-              height: 48,
-              padding: EdgeInsets.only(
-                left: selected ? 18 : 0,
-                right: selected ? 4 : 0,
+      child: PressScale(
+        scale: 0.94,
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          // A photo coin and the name, like a chip in a food app's rail.
+          child: AnimatedContainer(
+            duration: Sw.med,
+            curve: Sw.ease,
+            height: 48,
+            padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
+            decoration: BoxDecoration(
+              color: selected ? Sw.accent : Sw.surface1,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: selected ? Colors.transparent : Sw.line,
               ),
-              decoration: BoxDecoration(
-                color: selected ? Sw.accent : Sw.surface1,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: selected ? Colors.transparent : Sw.line,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? Sw.warmWhite : Sw.surface2,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: photo == null
+                      ? Icon(
+                          Icons.restaurant_rounded,
+                          size: 19,
+                          color: selected ? Sw.deepAmber : Sw.text2,
+                        )
+                      : Image.asset(photo!, fit: BoxFit.cover, cacheWidth: 120),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: T.label.copyWith(
+                    fontSize: 14,
+                    color: selected ? Sw.onAccent : Sw.text,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A section title in sentence case, its count beside it, and a quiet
+/// "See all" on the right when there is more.
+class _SectionHead extends StatelessWidget {
+  const _SectionHead(this.title, {this.count, this.onSeeAll, this.top = 24});
+  final String title;
+  final int? count;
+  final VoidCallback? onSeeAll;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(Sw.pad, top, onSeeAll == null ? Sw.pad : 8, 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Text(title, style: T.heading.copyWith(fontSize: 18)),
+        if (count != null) ...[
+          const SizedBox(width: 8),
+          Text('$count', style: T.small.fig.copyWith(color: Sw.text3)),
+        ],
+        const Spacer(),
+        if (onSeeAll != null)
+          PressScale(
+            scale: 0.95,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onSeeAll,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  children: [
+                    Text('See all', style: T.small.copyWith(color: Sw.text3)),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: Sw.text3,
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSize(
-                    duration: Sw.med,
-                    curve: Sw.ease,
-                    child: selected
-                        ? Padding(
-                            padding: const EdgeInsets.only(right: 10),
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              style: T.label.copyWith(
-                                color: Sw.onAccent,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          )
-                        : const SizedBox(height: 46),
-                  ),
-                  AnimatedContainer(
-                    duration: Sw.med,
-                    curve: Sw.ease,
-                    width: selected ? 40 : 46,
-                    height: selected ? 40 : 46,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: selected ? Sw.warmWhite : Colors.transparent,
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 21,
-                      color: selected ? Sw.deepAmber : Sw.text2,
-                    ),
-                  ),
-                ],
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// One-tap filters above the restaurant list: the sort opens the sheet, the
+/// rest toggle in place.
+class _QuickFilters extends StatelessWidget {
+  const _QuickFilters({
+    required this.filters,
+    required this.onSort,
+    required this.onChanged,
+  });
+  final _Filters filters;
+  final VoidCallback onSort;
+  final ValueChanged<_Filters> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = filters;
+    final sortLabel = switch (f.sort) {
+      _Sort.nearest => 'Sort by',
+      _Sort.rating => 'Top rated',
+      _Sort.fastest => 'Fastest',
+    };
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+      child: Row(
+        spacing: 8,
+        children: [
+          _Chip(
+            sortLabel,
+            icon: Icons.swap_vert_rounded,
+            trailing: Icons.keyboard_arrow_down_rounded,
+            on: f.sort != _Sort.nearest,
+            onTap: onSort,
+          ),
+          _Chip(
+            'Open now',
+            on: f.openNow,
+            onTap: () => onChanged(f.copy(openNow: !f.openNow)),
+          ),
+          _Chip(
+            'Free delivery',
+            on: f.freeDelivery,
+            onTap: () => onChanged(f.copy(freeDelivery: !f.freeDelivery)),
+          ),
+          _Chip(
+            'Rating 4.5+',
+            icon: Icons.star_rounded,
+            on: f.topRated,
+            onTap: () => onChanged(f.copy(topRated: !f.topRated)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip(
+    this.label, {
+    required this.on,
+    required this.onTap,
+    this.icon,
+    this.trailing,
+  });
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final IconData? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = on ? Sw.onAccent : Sw.text;
+    return Semantics(
+      button: true,
+      selected: on,
+      label: label,
+      excludeSemantics: true,
+      child: PressScale(
+        scale: 0.95,
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: AnimatedContainer(
+            duration: Sw.fast,
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: on ? Sw.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: on ? Colors.transparent : Sw.lineStrong,
               ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 15, color: on ? ink : Sw.text2),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  label,
+                  style: T.small.copyWith(
+                    color: ink,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 2),
+                  Icon(trailing, size: 16, color: on ? ink : Sw.text2),
+                ],
+              ],
             ),
           ),
         ),

@@ -797,6 +797,94 @@ class _RimTag extends StatelessWidget {
   );
 }
 
+// ───────────────────────────────────────────────────────────── Brands
+
+/// The big names with a logo, side by side: logo on a white card, then the
+/// name, rating and time. Tap one to open it.
+class BrandRow extends StatelessWidget {
+  const BrandRow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final brands = restaurants.where((r) => r.logo != null).toList()
+      ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+    if (brands.isEmpty) return const SizedBox.shrink();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+      child: Row(
+        spacing: 12,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [for (final r in brands) _BrandCard(r)],
+      ),
+    );
+  }
+}
+
+class _BrandCard extends StatelessWidget {
+  const _BrandCard(this.r);
+  final Restaurant r;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '${r.name}, ${r.rating.toStringAsFixed(1)} stars, ${r.eta}',
+      excludeSemantics: true,
+      child: PressScale(
+        child: GestureDetector(
+          onTap: () => go(context, RestaurantScreen(restaurant: r)),
+          child: SizedBox(
+            width: 112,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  height: 96,
+                  width: 112,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(Sw.rCard - 6),
+                    border: Border.all(color: Sw.line),
+                  ),
+                  child: Image.asset(r.logo!, fit: BoxFit.contain),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  r.name,
+                  style: T.label.copyWith(fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Icon(Icons.star_rounded, size: 13, color: Sw.star),
+                    const SizedBox(width: 2),
+                    Text(
+                      r.rating.toStringAsFixed(1),
+                      style: T.meta.fig.medium.tint(Sw.text),
+                    ),
+                    Flexible(
+                      child: Text(
+                        ' · ${r.eta}',
+                        style: T.meta.fig,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // ───────────────────────────────────────────────────────────── Grid
 
 /// Restaurants two to a row. Each row takes the height of its taller tile,
@@ -946,25 +1034,29 @@ class RestaurantTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              r.name,
-                              style: T.label.copyWith(fontSize: 14),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (r.verified) ...[
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.verified_rounded,
-                              size: 14,
-                              color: Sw.accentInk,
-                            ),
+                      // The badge rides the end of the name, even when it
+                      // wraps onto a second line.
+                      Text.rich(
+                        TextSpan(
+                          text: r.name,
+                          children: [
+                            if (r.verified)
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: Icon(
+                                    Icons.verified_rounded,
+                                    size: 14,
+                                    color: Sw.accentInk,
+                                  ),
+                                ),
+                              ),
                           ],
-                        ],
+                        ),
+                        style: T.label.copyWith(fontSize: 14),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
                       Row(
