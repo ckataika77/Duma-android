@@ -5,8 +5,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../utils/format.dart';
+import 'api.dart';
+import 'catalog.dart';
 import 'fake_data.dart';
 import 'models.dart';
+import 'trip.dart';
 import 'vault.dart';
 
 enum AddResult { added, otherRestaurant }
@@ -40,6 +43,12 @@ class AppStore extends ChangeNotifier {
   String email = 'thoko.banda@gmail.com';
   DateTime? birthday;
 
+  /// The API access token; null for a guest or the demo Google account.
+  String? _token;
+
+  /// Whether the API has confirmed [phone] belongs to this customer.
+  bool phoneVerified = false;
+
   /// The profile picture, a cropped JPEG in the app's documents folder.
   String? photoPath;
   final notifyPrefs = <String, bool>{
@@ -66,6 +75,8 @@ class AppStore extends ChangeNotifier {
     signedIn = v[Vault.signedIn] == 'true';
     guest = v[Vault.guest] == 'true';
     phone = v[Vault.phone] ?? phone;
+    final token = v[Vault.token];
+    _token = token != null && token.isNotEmpty ? token : null;
     name = v[Vault.name] ?? name;
     email = v[Vault.email] ?? email;
     final photo = v[Vault.photo];
@@ -81,6 +92,7 @@ class AppStore extends ChangeNotifier {
     Vault.signedIn: '$signedIn',
     Vault.guest: '$guest',
     Vault.phone: phone,
+    Vault.token: _token ?? '',
     Vault.name: name,
     Vault.email: email,
     Vault.photo: photoPath ?? '',
@@ -99,14 +111,78 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void signIn(String phoneNumber) {
+  /// Signs in with the customer's number and password. Throws what
+  /// [apiSend] throws.
+  Future<void> signIn(String phoneNumber, String password) => _authenticate(
+    'auth/login',
+    {'identifier': phoneNumber, 'password': password},
+  );
+
+  /// Creates an account and signs in to it. Throws what [apiSend] throws.
+  Future<void> register(String name, String phoneNumber, String password) =>
+      _authenticate('auth/register', {
+        'name': name,
+        'phone': phoneNumber,
+        'password': password,
+        'password_confirmation': password,
+      });
+
+  Future<void> _authenticate(String path, Map<String, dynamic> body) async {
+    final reply = await apiSend(
+      'POST',
+      path,
+      body: {
+        ...body,
+        'phone_country': 'MW',
+        'device_name': 'DumaBuy ${Platform.operatingSystem} app',
+      },
+    );
+    final data = reply['data'] as Map<String, dynamic>;
+    final user = data['user'] as Map<String, dynamic>;
+    final oldPhone = phone;
+    _applyUser(user);
+    // These are kept on this phone only, so they must not carry over to
+    // someone else's account.
+    if (phone != oldPhone) {
+      email = user['email'] as String? ?? '';
+      birthday = null;
+      if (photoPath != null) setPhoto(null);
+    }
+    _token = (data['token'] as Map<String, dynamic>)['access_token'] as String;
     signedIn = true;
     guest = false;
-    phone = phoneNumber;
     _saveSession();
     notifyListeners();
   }
 
+  void _applyUser(Map<String, dynamic> user) {
+    name = user['name'] as String;
+    final number = user['phone'] as String?;
+    if (number != null && number.startsWith('+265')) {
+      phone = phoneFormat(number.substring(4));
+    }
+    phoneVerified = user['phone_verified_at'] != null;
+  }
+
+  /// Re-reads the signed-in customer, signing out if the API has ended the
+  /// session. Offline, the saved details stay.
+  Future<void> refreshProfile() async {
+    final token = _token;
+    if (token == null) return;
+    try {
+      final reply = await apiSend('GET', 'me', token: token);
+      if (_token != token) return;
+      _applyUser(reply['data'] as Map<String, dynamic>);
+      _saveSession();
+      notifyListeners();
+    } on ApiException catch (e) {
+      if (e.status == 401 && _token == token) signOut();
+    } catch (e) {
+      debugPrint('Profile refresh failed: $e');
+    }
+  }
+
+  /// Still a demo: the API's Google sign-in has no client ID set yet.
   void signInWithGoogle() {
     signedIn = true;
     guest = false;
@@ -121,6 +197,16 @@ class AppStore extends ChangeNotifier {
   }
 
   void signOut() {
+    final token = _token;
+    if (token != null) {
+      // Signing out must work offline too, so this phone doesn't wait.
+      apiSend('POST', 'auth/logout', token: token).then(
+        (_) {},
+        onError: (Object e) => debugPrint('API sign-out failed: $e'),
+      );
+    }
+    _token = null;
+    phoneVerified = false;
     signedIn = false;
     guest = false;
     clearCart(notify: false);
@@ -128,11 +214,17 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateProfile({
+  /// Saves the name to the customer's account; the API has nowhere for the
+  /// receipts email or birthday yet, so those stay on this phone. Throws what
+  /// [apiSend] throws.
+  Future<void> updateProfile({
     required String name,
     required String email,
     DateTime? birthday,
-  }) {
+  }) async {
+    if (_token != null && name != this.name) {
+      await apiSend('PATCH', 'me', body: {'name': name}, token: _token);
+    }
     this.name = name;
     this.email = email;
     this.birthday = birthday;
@@ -252,6 +344,27 @@ class AppStore extends ChangeNotifier {
   static const serviceFee = 300;
 
   Restaurant? cartRestaurant;
+
+  /// Reads the restaurants that deliver to the chosen address, and their
+  /// menus. False when the server couldn't be reached; what was on screen
+  /// stays.
+  Future<bool> refreshCatalog() async {
+    try {
+      final c = await fetchCatalog(address?.at ?? homePin);
+      restaurants = c.restaurants;
+      menu = c.menu;
+      // The fee and minimum may differ for a new address.
+      cartRestaurant =
+          restaurants.where((r) => r.id == cartRestaurant?.id).firstOrNull ??
+          cartRestaurant;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('Catalogue failed: $e');
+      return false;
+    }
+  }
+
   final cart = <CartLine>[];
   Coupon? coupon;
   bool cutlery = false;

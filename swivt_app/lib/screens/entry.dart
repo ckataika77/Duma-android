@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_signin_button/flutter_signin_button.dart';
+import 'package:lottie/lottie.dart';
 
+import '../data/api.dart';
 import '../data/trip.dart';
 import '../data/models.dart';
 import '../data/store.dart';
@@ -16,7 +18,7 @@ import '../widgets/ui.dart';
 import 'addresses.dart';
 import 'shell.dart';
 
-// Splash → language → onboarding → sign in → code → location → app.
+// Splash → language → onboarding → sign in → location → app.
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -24,56 +26,130 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
-  Timer? _t;
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final _c =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2300),
+      )..addStatusListener((s) {
+        if (s == AnimationStatus.completed) _leave();
+      });
+
+  /// Moves on anyway if the rider can't be loaded.
+  Timer? _fallback;
+  bool _still = false;
+
+  // He rides straight across, wiping the logo in as he goes. What's left of
+  // [_c] is time to read it.
+  static const _ride = Interval(0, 0.68);
+
+  static const _logoWidth = 220.0;
+  static const _riderSize = 260.0;
 
   @override
   void initState() {
     super.initState();
-    // Long enough to read the logo, short enough not to make anyone wait.
-    _t = Timer(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      // A saved session (see Vault) skips straight to the app.
-      final s = context.act;
-      final Widget next = s.signedIn || s.guest
-          ? const ShellScreen()
-          : s.onboarded
-          ? const LoginScreen()
-          : kTranslations
-          ? const LanguageScreen()
-          : const OnboardingScreen();
-      Navigator.of(context).pushReplacement(_fromSplash(next));
-    });
+    _fallback = Timer(const Duration(milliseconds: 1500), _leave);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+  }
+
+  void _ready() {
+    if (!mounted || _still || _c.isAnimating || _c.isCompleted) return;
+    _fallback?.cancel();
+    _c.forward();
+  }
+
+  void _leave() {
+    _fallback?.cancel();
+    if (!mounted) return;
+    // A saved session (see Vault) skips straight to the app.
+    final s = context.act;
+    final Widget next = s.signedIn || s.guest
+        ? const ShellScreen()
+        : s.onboarded
+        ? const LoginScreen()
+        : kTranslations
+        ? const LanguageScreen()
+        : const OnboardingScreen();
+    Navigator.of(context).pushReplacement(_fromSplash(next));
   }
 
   @override
   void dispose() {
-    _t?.cancel();
+    _fallback?.cancel();
+    _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Just the logo, where and how big the phone's launch screen draws it
-    // (575 px at 3x = 192 wide), so nothing jumps when Flutter takes over.
+    final logo = Image.asset(
+      Sw.isDark
+          ? 'assets/brand/dumabuy_dark.png'
+          : 'assets/brand/dumabuy_light.png',
+      width: _logoWidth,
+      semanticLabel: 'DumaBuy',
+    );
+    if (_still) return Scaffold(body: Center(child: logo));
+
+    final width = MediaQuery.sizeOf(context).width;
+    // Just off either edge.
+    final off = (width + _riderSize) / 2;
+    final rider = Lottie.asset(
+      'assets/lottie/rider.json',
+      width: _riderSize,
+      height: _riderSize,
+      // Its own clock: the wheels turn at the speed they were drawn at.
+      frameRate: FrameRate.max,
+      onLoaded: (_) =>
+          WidgetsBinding.instance.addPostFrameCallback((_) => _ready()),
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    );
     return Scaffold(
-      body: Center(
-        child: Image.asset(
-          Sw.isDark
-              ? 'assets/brand/dumabuy_dark.png'
-              : 'assets/brand/dumabuy_light.png',
-          width: 192,
-          semanticLabel: 'DumaBuy',
-          // No pop-in if the image takes a frame to decode.
-          frameBuilder: (_, child, frame, sync) => AnimatedOpacity(
-            opacity: sync || frame != null ? 1 : 0,
-            duration: Sw.fast,
-            child: child,
-          ),
-        ),
+      body: AnimatedBuilder(
+        animation: _c,
+        child: rider,
+        builder: (_, rider) {
+          final x = off * (2 * _ride.transform(_c.value) - 1);
+          // The logo's edge stays behind his body, so he does the wiping and
+          // no cut-off letters ever show.
+          final edge = x + _riderSize * 0.115;
+          final shown = ((edge + _logoWidth / 2) / _logoWidth).clamp(0.0, 1.0);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: ClipRect(clipper: _FromLeft(shown), child: logo),
+              ),
+              Transform.translate(
+                offset: Offset(x, 0),
+                child: Center(child: rider),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
+}
+
+/// Keeps the left [part] of its child.
+class _FromLeft extends CustomClipper<Rect> {
+  const _FromLeft(this.part);
+  final double part;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * part, size.height);
+
+  @override
+  bool shouldReclip(_FromLeft old) => old.part != part;
 }
 
 /// The app rises gently into place over the logo as it fades in.
@@ -583,7 +659,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 }
 
-/// Sign in with a Malawi mobile number or Google. With [returnResult] it
+/// Sign in or sign up with a Malawi mobile number and password, or Google. With [returnResult] it
 /// pops `true` when done instead of entering the app (used from checkout).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.returnResult = false});
@@ -594,28 +670,70 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _ctrl = TextEditingController();
+  final _name = TextEditingController();
+  final _password = TextEditingController();
+  bool _creating = false;
+  bool _showPassword = false;
   bool _busy = false;
+
+  /// Why the API turned the last attempt down.
+  String? _failure;
 
   String get _digits => _ctrl.text.replaceAll(RegExp(r'\D'), '');
   bool get _prefixOk => RegExp(r'^(99|98|88|89)').hasMatch(_digits);
-  bool get _valid => _digits.length == 9 && _prefixOk;
+  bool get _valid =>
+      _digits.length == 9 &&
+      _prefixOk &&
+      (_creating
+          ? _name.text.trim().isNotEmpty && _passwordOk
+          : _password.text.isNotEmpty);
+
+  /// The API's own rule for a new password.
+  bool get _passwordOk =>
+      _password.text.length >= 8 &&
+      RegExp(r'\p{L}', unicode: true).hasMatch(_password.text) &&
+      RegExp(r'\p{N}', unicode: true).hasMatch(_password.text);
   String? get _error => _digits.length >= 2 && !_prefixOk
       ? 'Use an Airtel (99, 98) or TNM (88, 89) number'
       : null;
 
-  Future<void> _send() async {
-    setState(() => _busy = true);
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    setState(() => _busy = false);
-    final ok = await go<bool>(
-      context,
-      OtpScreen(phone: phoneFormat(_digits), returnResult: widget.returnResult),
-    );
-    if (ok == true && mounted && widget.returnResult) {
+  Future<void> _submit() async {
+    if (_busy || !_valid) return;
+    final s = context.act;
+    final number = '+265$_digits';
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      if (_creating) {
+        await s.register(_name.text.trim(), number, _password.text);
+      } else {
+        await s.signIn(number, _password.text);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _failure = apiErrorText(e);
+      });
+      return;
+    }
+    if (mounted) _done();
+  }
+
+  void _done() {
+    if (widget.returnResult) {
       Navigator.pop(context, true);
+    } else {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LocationScreen()),
+        (_) => false,
+      );
     }
   }
+
+  void _changed(String _) => setState(() => _failure = null);
 
   Future<void> _google() async {
     final s = context.act;
@@ -657,14 +775,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     if (picked != true || !mounted) return;
     s.signInWithGoogle();
-    if (widget.returnResult) {
-      Navigator.pop(context, true);
-    } else {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LocationScreen()),
-        (_) => false,
-      );
-    }
+    _done();
   }
 
   void _guest() {
@@ -678,6 +789,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _ctrl.dispose();
+    _name.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -720,13 +833,25 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
             const SizedBox(height: 40),
-            Text('Sign in', style: T.title),
+            Text(_creating ? 'Create an account' : 'Sign in', style: T.title),
             const SizedBox(height: 4),
             Text(
-              'Enter your mobile number. We\'ll text you a 6-digit code',
+              _creating
+                  ? 'Use your mobile number and choose a password'
+                  : 'Enter your mobile number and password',
               style: T.small.copyWith(fontSize: 14),
             ),
             const SizedBox(height: 24),
+            if (_creating) ...[
+              SwField(
+                controller: _name,
+                hint: 'Full name',
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                onChanged: _changed,
+              ),
+              const SizedBox(height: 12),
+            ],
             SwField(
               controller: _ctrl,
               hint: '99 123 4567',
@@ -748,14 +873,53 @@ class _LoginScreenState extends State<LoginScreen> {
                 FilteringTextInputFormatter.digitsOnly,
                 LengthLimitingTextInputFormatter(9),
               ],
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _valid ? _send() : null,
+              textInputAction: TextInputAction.next,
+              onChanged: _changed,
             ),
+            const SizedBox(height: 12),
+            SwField(
+              controller: _password,
+              hint: 'Password',
+              obscureText: !_showPassword,
+              keyboardType: TextInputType.visiblePassword,
+              textInputAction: TextInputAction.done,
+              errorText: _creating && _password.text.isNotEmpty && !_passwordOk
+                  ? 'Use at least 8 characters, with a letter and a number'
+                  : null,
+              suffix: IconButton(
+                tooltip: _showPassword ? 'Hide password' : 'Show password',
+                onPressed: () => setState(() => _showPassword = !_showPassword),
+                icon: Icon(
+                  _showPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                  color: Sw.text2,
+                ),
+              ),
+              onChanged: _changed,
+              onSubmitted: (_) => _submit(),
+            ),
+            if (_failure != null) ...[
+              const SizedBox(height: 12),
+              Text(_failure!, style: T.small.tint(Sw.danger)),
+            ],
             const SizedBox(height: 16),
             SwButton(
-              'Send code',
+              _creating ? 'Create account' : 'Sign in',
               loading: _busy,
-              onPressed: _valid ? _send : null,
+              onPressed: _valid ? _submit : null,
+            ),
+            const SizedBox(height: 8),
+            SwButton(
+              _creating ? 'I already have an account' : 'Create an account',
+              kind: BtnKind.quiet,
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _creating = !_creating;
+                      _failure = null;
+                    }),
             ),
             const SizedBox(height: 24),
             Row(
@@ -786,200 +950,6 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 16),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class OtpScreen extends StatefulWidget {
-  const OtpScreen({super.key, required this.phone, this.returnResult = false});
-  final String phone;
-  final bool returnResult;
-  @override
-  State<OtpScreen> createState() => _OtpScreenState();
-}
-
-class _OtpScreenState extends State<OtpScreen> {
-  static const demoCode = '123456';
-  final _ctrl = TextEditingController();
-  final _focus = FocusNode();
-  String? _error;
-  bool _checking = false;
-  int _resendIn = 30;
-  Timer? _t;
-
-  @override
-  void initState() {
-    super.initState();
-    _startTimer();
-  }
-
-  void _startTimer() {
-    _t?.cancel();
-    _resendIn = 30;
-    _t = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) return;
-      setState(() => _resendIn--);
-      if (_resendIn <= 0) t.cancel();
-    });
-  }
-
-  Future<void> _verify() async {
-    setState(() {
-      _checking = true;
-      _error = null;
-    });
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    if (_ctrl.text != demoCode) {
-      setState(() {
-        _checking = false;
-        _error = 'That code doesn\'t match. Check the SMS and try again';
-        _ctrl.clear();
-      });
-      return;
-    }
-    context.act.signIn(widget.phone);
-    if (widget.returnResult) {
-      Navigator.pop(context, true);
-    } else {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LocationScreen()),
-        (_) => false,
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    _ctrl.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final code = _ctrl.text;
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 8),
-              const BackChip(),
-              const SizedBox(height: 24),
-              Text('Enter the code', style: T.display),
-              const SizedBox(height: 8),
-              Text.rich(
-                TextSpan(
-                  style: T.body,
-                  children: [
-                    const TextSpan(text: 'Sent by SMS to '),
-                    TextSpan(
-                      text: widget.phone,
-                      style: T.body.tint(Sw.text).fig,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 28),
-              GestureDetector(
-                onTap: _focus.requestFocus,
-                child: Stack(
-                  children: [
-                    Row(
-                      children: [
-                        for (var i = 0; i < 6; i++) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          Expanded(
-                            child: AnimatedContainer(
-                              duration: Sw.fast,
-                              height: 56,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: Sw.surface2,
-                                borderRadius: BorderRadius.circular(
-                                  Sw.rControl,
-                                ),
-                                border: Border.all(
-                                  color: _error != null
-                                      ? Sw.danger.withValues(alpha: 0.6)
-                                      : i == code.length
-                                      ? Sw.text3
-                                      : Sw.line,
-                                ),
-                              ),
-                              child: Text(
-                                i < code.length ? code[i] : '',
-                                style: T.title.fig,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    Positioned.fill(
-                      child: Opacity(
-                        opacity: 0,
-                        child: TextField(
-                          controller: _ctrl,
-                          focusNode: _focus,
-                          autofocus: true,
-                          showCursor: false,
-                          enableInteractiveSelection: false,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(6),
-                          ],
-                          onChanged: (v) {
-                            setState(() => _error = null);
-                            if (v.length == 6 && !_checking) _verify();
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (_error != null) Text(_error!, style: T.meta.tint(Sw.danger)),
-              if (_checking)
-                Row(
-                  children: [
-                    const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('Checking the code', style: T.meta),
-                  ],
-                ),
-              const SizedBox(height: 4),
-              Text('Demo code: $demoCode', style: T.meta),
-              const Spacer(),
-              Center(
-                child: _resendIn > 0
-                    ? Text(
-                        'Resend code in 0:${two(_resendIn)}',
-                        style: T.small.fig,
-                      )
-                    : TextButton(
-                        onPressed: () {
-                          _startTimer();
-                          toast(context, 'New code sent to ${widget.phone}');
-                        },
-                        child: Text('Resend code', style: T.label),
-                      ),
-              ),
-              const SizedBox(height: 16),
-            ],
-          ),
         ),
       ),
     );

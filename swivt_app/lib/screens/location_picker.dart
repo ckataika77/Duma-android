@@ -478,12 +478,16 @@ extension on _LocationPickerScreenState {
                 ),
               ),
               const SizedBox(height: 16),
-              SwButton(
-                'Deliver here',
-                onPressed: ready
-                    ? () =>
-                          Navigator.pop(context, PickedSpot(_settled!, place!))
-                    : null,
+              ToastClear(
+                child: SwButton(
+                  'Deliver here',
+                  onPressed: ready
+                      ? () => Navigator.pop(
+                          context,
+                          PickedSpot(_settled!, place!),
+                        )
+                      : null,
+                ),
               ),
             ],
           ),

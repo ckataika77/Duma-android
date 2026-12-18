@@ -152,6 +152,7 @@ class _NextUpCard extends StatelessWidget {
                       children: [
                         PlateArt(
                           kind: o.lines.first.item.kind,
+                          image: o.lines.first.item.image,
                           seed: o.lines.first.item.seed,
                           width: 32,
                           height: 32,
@@ -274,6 +275,7 @@ class _ActiveTile extends StatelessWidget {
             children: [
               PlateArt(
                 kind: o.lines.first.item.kind,
+                image: o.lines.first.item.image,
                 seed: o.lines.first.item.seed,
                 width: 48,
                 height: 48,
@@ -332,6 +334,7 @@ class _PastTile extends StatelessWidget {
             children: [
               PlateArt(
                 kind: o.lines.first.item.kind,
+                image: o.lines.first.item.image,
                 seed: o.lines.first.item.seed,
                 width: 48,
                 height: 48,

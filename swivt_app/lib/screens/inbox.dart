@@ -50,85 +50,80 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
 
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            TopBar(
-              'Notifications',
-              badge: s.unread,
-              trailing: AnimatedOpacity(
-                opacity: s.unread > 0 ? 1 : 0.4,
-                duration: Sw.fast,
-                child: GestureDetector(
-                  onTap: s.unread == 0
-                      ? null
-                      : () {
-                          context.act.markAllRead();
-                          toast(context, 'All notifications marked as read');
-                        },
-                  child: Text(
-                    'Mark all read',
-                    style: T.small.copyWith(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+      body: BarPage(
+        bar: TopBar(
+          'Notifications',
+          badge: s.unread,
+          trailing: AnimatedOpacity(
+            opacity: s.unread > 0 ? 1 : 0.4,
+            duration: Sw.fast,
+            child: GestureDetector(
+              onTap: s.unread == 0
+                  ? null
+                  : () {
+                      context.act.markAllRead();
+                      toast(context, 'All notifications marked as read');
+                    },
+              child: Text(
+                'Mark all read',
+                style: T.small.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(Sw.pad, 14, Sw.pad, 4),
-              child: Row(
-                spacing: 7,
-                children: [
+          ),
+        ),
+        below: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(Sw.pad, 14, Sw.pad, 4),
+            child: Row(
+              spacing: 7,
+              children: [
+                CountTab(
+                  label: 'All',
+                  count: all.length,
+                  active: _tab == null,
+                  onTap: () => setState(() => _tab = null),
+                ),
+                for (final (g, label) in const [
+                  (_Group.orders, 'Orders'),
+                  (_Group.wallet, 'Wallet'),
+                  (_Group.offers, 'Offers & news'),
+                ])
                   CountTab(
-                    label: 'All',
-                    count: all.length,
-                    active: _tab == null,
-                    onTap: () => setState(() => _tab = null),
+                    label: label,
+                    count: count(g),
+                    active: _tab == g,
+                    onTap: () => setState(() => _tab = g),
                   ),
-                  for (final (g, label) in const [
-                    (_Group.orders, 'Orders'),
-                    (_Group.wallet, 'Wallet'),
-                    (_Group.offers, 'Offers & news'),
-                  ])
-                    CountTab(
-                      label: label,
-                      count: count(g),
-                      active: _tab == g,
-                      onTap: () => setState(() => _tab = g),
-                    ),
-                ],
-              ),
+              ],
             ),
-            Expanded(
-              child: buckets.isEmpty
-                  ? const Center(
-                      child: EmptyState(
-                        icon: Icons.notifications_none_rounded,
-                        title: 'Nothing yet',
-                        body:
-                            'Order updates, refunds and offers will show up here',
-                      ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(Sw.pad, 6, Sw.pad, 32),
-                      children: [
-                        for (final e in buckets.entries) ...[
-                          GroupLabel(e.key),
-                          for (final n in e.value) ...[
-                            FadeRise(
-                              index: list.indexOf(n),
-                              child: _NotifRow(n),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                        ],
+          ),
+        ],
+        builder: (_, top) => SafeArea(
+          top: false,
+          child: buckets.isEmpty
+              ? const Center(
+                  child: EmptyState(
+                    icon: Icons.notifications_none_rounded,
+                    title: 'Nothing yet',
+                    body: 'Order updates, refunds and offers will show up here',
+                  ),
+                )
+              : ListView(
+                  padding: EdgeInsets.fromLTRB(Sw.pad, top + 6, Sw.pad, 32),
+                  children: [
+                    for (final e in buckets.entries) ...[
+                      GroupLabel(e.key),
+                      for (final n in e.value) ...[
+                        FadeRise(index: list.indexOf(n), child: _NotifRow(n)),
+                        const SizedBox(height: 8),
                       ],
-                    ),
-            ),
-          ],
+                    ],
+                  ],
+                ),
         ),
       ),
     );
@@ -257,29 +252,26 @@ class FavouritesScreen extends StatelessWidget {
     final s = context.store;
     final list = restaurants.where((r) => s.isFavourite(r.id)).toList();
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            const TopBar('Favourites'),
-            Expanded(
-              child: list.isEmpty
-                  ? const Center(
-                      child: EmptyState(
-                        icon: Icons.favorite_border_rounded,
-                        title: 'No favourites yet',
-                        body: 'Tap the heart on a restaurant to keep it here',
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(Sw.pad, 8, Sw.pad, 32),
-                      itemCount: list.length,
-                      itemBuilder: (_, i) => Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
-                        child: RestaurantCard(list[i]),
-                      ),
-                    ),
-            ),
-          ],
+      body: BarPage(
+        bar: const TopBar('Favourites'),
+        builder: (_, top) => SafeArea(
+          top: false,
+          child: list.isEmpty
+              ? const Center(
+                  child: EmptyState(
+                    icon: Icons.favorite_border_rounded,
+                    title: 'No favourites yet',
+                    body: 'Tap the heart on a restaurant to keep it here',
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(Sw.pad, 8, Sw.pad, 32),
+                  itemCount: list.length,
+                  itemBuilder: (_, i) => Padding(
+                    padding: EdgeInsets.only(top: top, bottom: 24),
+                    child: RestaurantCard(list[i]),
+                  ),
+                ),
         ),
       ),
     );

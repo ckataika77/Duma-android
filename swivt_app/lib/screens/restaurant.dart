@@ -110,8 +110,10 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
               const SizedBox(height: 16),
               InfoRow('Business registration', 'Verified'),
               InfoRow('Food handling certificate', 'Valid to Aug 2027'),
-              InfoRow('Hygiene inspection', 'Grade ${r.hygiene}'),
-              InfoRow('Last checked', r.verifiedOn),
+              if (r.hygiene.isNotEmpty) ...[
+                InfoRow('Hygiene inspection', 'Grade ${r.hygiene}'),
+                InfoRow('Last checked', r.verifiedOn),
+              ],
               const SizedBox(height: 12),
               Text(
                 'We check documents before a restaurant goes live and again every year. Food safety reports go straight to our trust team.',
@@ -150,6 +152,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                       fadeBottom: false,
                       child: PlateArt(
                         kind: r.kind,
+                        image: r.cover,
                         seed: r.seed,
                         height: heroH,
                       ),
@@ -191,6 +194,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                             ),
                             child: PlateArt(
                               kind: r.kind,
+                              image: r.cover,
                               seed: r.seed,
                               height: heroH,
                             ),
@@ -266,7 +270,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
               left: 16,
               right: 16,
               bottom: MediaQuery.paddingOf(context).bottom + 16,
-              child: const CartBar(),
+              child: const ToastClear(child: CartBar()),
             ),
           // Once the chips reach the bar they stay under it.
           if (_stick)
@@ -427,6 +431,7 @@ class _ItemRow extends StatelessWidget {
               children: [
                 PlateArt(
                   kind: m.kind,
+                  image: m.image,
                   seed: m.seed,
                   width: 96,
                   height: 96,
@@ -557,20 +562,16 @@ class _ItemSheetState extends State<ItemSheet> {
                         context,
                         scope: 'dish-${m.id}',
                         initialIndex: 0,
-                        photos: [
-                          ViewerPhoto(
-                            foodPhoto(m.kind, m.seed),
-                            caption: m.name,
-                          ),
-                        ],
+                        photos: [ViewerPhoto(dishPhoto(m), caption: m.name)],
                       ),
                       child: PhotoThumbHero(
                         scope: 'dish-${m.id}',
                         index: 0,
-                        url: foodPhoto(m.kind, m.seed),
+                        url: dishPhoto(m),
                         radius: 20,
                         child: PlateArt(
                           kind: m.kind,
+                          image: m.image,
                           seed: m.seed,
                           height: 200,
                         ),
@@ -818,7 +819,7 @@ class _Details extends StatelessWidget {
               Icon(Icons.star_rounded, size: 16, color: Sw.star),
               const SizedBox(width: 3),
               Text(
-                r.rating.toStringAsFixed(1),
+                r.ratingLabel,
                 style: T.small.fig.copyWith(
                   color: Sw.text,
                   fontWeight: FontWeight.w600,
@@ -882,7 +883,9 @@ class _Details extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Hygiene grade ${r.hygiene}',
+                            r.hygiene.isEmpty
+                                ? 'Verified restaurant'
+                                : 'Hygiene grade ${r.hygiene}',
                             style: T.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1020,8 +1023,8 @@ class KitchenLogo extends StatelessWidget {
                 // Brand marks are rarely round: show the whole mark inside
                 // the ring instead of cropping it.
                 padding: EdgeInsets.all(inner * 0.08),
-                child: Image.asset(
-                  r.logo!,
+                child: Image(
+                  image: photoFrom(r.logo!),
                   fit: BoxFit.contain,
                   errorBuilder: (_, _, _) => _initials(inner),
                 ),

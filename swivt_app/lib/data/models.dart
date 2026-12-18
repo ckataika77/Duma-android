@@ -56,6 +56,8 @@ class Restaurant {
     this.logo,
     this.nameFont,
     this.logoBg,
+    this.city = 'Lilongwe',
+    this.cover,
   });
 
   final String id;
@@ -82,7 +84,7 @@ class Restaurant {
   final bool isNew;
   final String phone;
 
-  /// The kitchen's logo, an asset path. Null shows its initials instead.
+  /// The kitchen's logo, an asset path or a link. Null shows its initials instead.
   final String? logo;
 
   /// A bundled font family for the kitchen's name on its own page, to match
@@ -91,6 +93,13 @@ class Restaurant {
 
   /// What the logo sits on, for logos drawn in white. Null is white.
   final Color? logoBg;
+  final String city;
+
+  /// Link to the kitchen's own photo. Null shows a stock one for [kind].
+  final String? cover;
+
+  /// 0 is not rated yet.
+  String get ratingLabel => rating == 0 ? 'New' : rating.toStringAsFixed(1);
 
   /// Up to two initials from the name, for when there is no logo.
   String get initials => name
@@ -101,7 +110,7 @@ class Restaurant {
       .join();
 
   String get eta => '$etaMin–$etaMax min';
-  String get address => '$area, Lilongwe';
+  String get address => area == city ? city : '$area, $city';
 }
 
 class Option {
@@ -128,6 +137,7 @@ class MenuItem {
     this.allergens = const [],
     this.sizes = const [],
     this.extras = const [],
+    this.image,
   });
 
   final String id;
@@ -148,6 +158,9 @@ class MenuItem {
   final List<String> allergens;
   final List<Option> sizes;
   final List<Option> extras;
+
+  /// Link to the dish's own photo. Null shows a stock one for [kind].
+  final String? image;
 
   int get dealPercent =>
       wasPrice == null ? 0 : (100 - price * 100 / wasPrice!).round();

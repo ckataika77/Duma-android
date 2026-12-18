@@ -244,93 +244,79 @@ class AddressesScreen extends StatelessWidget {
     return Scaffold(
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          BarPage(
+            bar: const TopBar('Saved addresses'),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top, bottom: 140),
               children: [
-                const TopBar('Saved addresses'),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 140),
-                    children: [
-                      if (s.addresses.isEmpty)
-                        const EmptyState(
-                          icon: Icons.location_on_outlined,
-                          title: 'No saved addresses',
-                          body: 'Save home and work so checkout takes one tap',
-                        )
-                      else
-                        for (final a in s.addresses)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              Sw.pad,
-                              0,
-                              Sw.pad,
-                              10,
+                if (s.addresses.isEmpty)
+                  const EmptyState(
+                    icon: Icons.location_on_outlined,
+                    title: 'No saved addresses',
+                    body: 'Save home and work so checkout takes one tap',
+                  )
+                else
+                  for (final a in s.addresses)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(Sw.pad, 0, Sw.pad, 10),
+                      child: SwCard(
+                        onTap: () => context.act.selectAddress(a.id),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: SelectMark(
+                                selected: s.selectedAddressId == a.id,
+                              ),
                             ),
-                            child: SwCard(
-                              onTap: () => context.act.selectAddress(a.id),
-                              child: Row(
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 2),
-                                    child: SelectMark(
-                                      selected: s.selectedAddressId == a.id,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(a.label, style: T.label),
-                                        const SizedBox(height: 2),
-                                        Text(a.full, style: T.small),
-                                        if (a.note.isNotEmpty)
-                                          Text(a.note, style: T.meta),
-                                      ],
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Edit',
-                                    icon: Icon(
-                                      Icons.edit_outlined,
-                                      size: 20,
-                                      color: Sw.text2,
-                                    ),
-                                    onPressed: () =>
-                                        showAddressSheet(context, editing: a),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Delete',
-                                    icon: Icon(
-                                      Icons.delete_outline_rounded,
-                                      size: 20,
-                                      color: Sw.text2,
-                                    ),
-                                    onPressed: () async {
-                                      final ok = await confirmAction(
-                                        context,
-                                        title: 'Delete ${a.label}?',
-                                        body: a.full,
-                                        confirmLabel: 'Delete',
-                                        danger: true,
-                                      );
-                                      if (ok && context.mounted) {
-                                        context.act.deleteAddress(a.id);
-                                      }
-                                    },
-                                  ),
+                                  Text(a.label, style: T.label),
+                                  const SizedBox(height: 2),
+                                  Text(a.full, style: T.small),
+                                  if (a.note.isNotEmpty)
+                                    Text(a.note, style: T.meta),
                                 ],
                               ),
                             ),
-                          ),
-                    ],
-                  ),
-                ),
+                            IconButton(
+                              tooltip: 'Edit',
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                size: 20,
+                                color: Sw.text2,
+                              ),
+                              onPressed: () =>
+                                  showAddressSheet(context, editing: a),
+                            ),
+                            IconButton(
+                              tooltip: 'Delete',
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 20,
+                                color: Sw.text2,
+                              ),
+                              onPressed: () async {
+                                final ok = await confirmAction(
+                                  context,
+                                  title: 'Delete ${a.label}?',
+                                  body: a.full,
+                                  confirmLabel: 'Delete',
+                                  danger: true,
+                                );
+                                if (ok && context.mounted) {
+                                  context.act.deleteAddress(a.id);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
               ],
             ),
           ),

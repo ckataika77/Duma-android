@@ -212,298 +212,276 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          BarPage(
+            bar: TopBar('Checkout', subtitle: r.name),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top, bottom: 140),
               children: [
-                TopBar('Checkout', subtitle: r.name),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 140),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (!s.signedIn) ...[
-                              const SizedBox(height: 8),
-                              SwCard(
-                                color: Sw.surface2,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Sign in to place your order. Your cart stays as it is.',
-                                        style: T.small.tint(Sw.text),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    SwButton(
-                                      'Sign in',
-                                      compact: true,
-                                      expand: false,
-                                      onPressed: () async {
-                                        final ok = await go<bool>(
-                                          context,
-                                          const LoginScreen(returnResult: true),
-                                        );
-                                        if (ok == true && context.mounted) {
-                                          toast(context, 'Signed in');
-                                        }
-                                      },
-                                    ),
-                                  ],
+                      if (!s.signedIn) ...[
+                        const SizedBox(height: 8),
+                        SwCard(
+                          color: Sw.surface2,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Sign in to place your order. Your cart stays as it is.',
+                                  style: T.small.tint(Sw.text),
                                 ),
+                              ),
+                              const SizedBox(width: 12),
+                              SwButton(
+                                'Sign in',
+                                compact: true,
+                                expand: false,
+                                onPressed: () async {
+                                  final ok = await go<bool>(
+                                    context,
+                                    const LoginScreen(returnResult: true),
+                                  );
+                                  if (ok == true && context.mounted) {
+                                    toast(context, 'Signed in');
+                                  }
+                                },
                               ),
                             ],
-                            const SizedBox(height: 12),
-                            SwSegment(
-                              options: const ['Delivery', 'Pickup'],
-                              index: _mode.index,
-                              onChanged: (i) => setState(() {
-                                _mode = Fulfilment.values[i];
-                              }),
-                            ),
-                            const SizedBox(height: 24),
-                            Text(
-                              _mode == Fulfilment.delivery
-                                  ? 'Deliver to'
-                                  : 'Pick up from',
-                              style: T.heading,
-                            ),
-                            const SizedBox(height: 10),
-                            if (_mode == Fulfilment.delivery) ...[
-                              SwCard(
-                                onTap: () => showAddressPicker(context),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.location_on_outlined,
-                                      size: 20,
-                                      color: Sw.text2,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: a == null
-                                          ? Text(
-                                              'Add a delivery address',
-                                              style: T.label.regular,
-                                            )
-                                          : Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(a.label, style: T.label),
-                                                const SizedBox(height: 2),
-                                                Text(a.full, style: T.meta),
-                                              ],
-                                            ),
-                                    ),
-                                    Text('Change', style: T.small),
-                                  ],
-                                ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      SwSegment(
+                        options: const ['Delivery', 'Pickup'],
+                        index: _mode.index,
+                        onChanged: (i) => setState(() {
+                          _mode = Fulfilment.values[i];
+                        }),
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        _mode == Fulfilment.delivery
+                            ? 'Deliver to'
+                            : 'Pick up from',
+                        style: T.heading,
+                      ),
+                      const SizedBox(height: 10),
+                      if (_mode == Fulfilment.delivery) ...[
+                        SwCard(
+                          onTap: () => showAddressPicker(context),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 20,
+                                color: Sw.text2,
                               ),
-                              const SizedBox(height: 10),
-                              SwField(
-                                controller: _riderNote,
-                                hint:
-                                    'Note for the rider, like the gate colour',
-                                icon: Icons.notes_rounded,
-                              ),
-                            ] else
-                              SwCard(
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.storefront_outlined,
-                                      size: 20,
-                                      color: Sw.text2,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: a == null
+                                    ? Text(
+                                        'Add a delivery address',
+                                        style: T.label.regular,
+                                      )
+                                    : Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(r.name, style: T.label),
+                                          Text(a.label, style: T.label),
                                           const SizedBox(height: 2),
-                                          Text(
-                                            '${r.address} · ${r.distanceKm} km away',
-                                            style: T.meta.fig,
-                                          ),
+                                          Text(a.full, style: T.meta),
                                         ],
                                       ),
-                                    ),
-                                  ],
-                                ),
                               ),
-                            const SizedBox(height: 24),
-                            Text('When', style: T.heading),
-                            const SizedBox(height: 4),
-                            OptionRow(
-                              title: 'As soon as possible',
-                              subtitle: r.open
-                                  ? r.eta
-                                  : 'Closed until ${r.opens}',
-                              enabled: r.open,
-                              selected: _slot == null && r.open,
-                              onTap: () => setState(() {
-                                _slot = null;
-                                _repeat = 'Once';
-                              }),
-                            ),
-                            OptionRow(
-                              title: _slot == null
-                                  ? 'Schedule for later'
-                                  : '${dayLabel(_slot!)}, ${clock(_slot!)}',
-                              subtitle: _slot == null
-                                  ? 'Pick a time, and repeat it if you like'
-                                  : 'Repeats: $_repeat',
-                              selected: _slot != null,
-                              onTap: () => _pickSlot(r),
-                            ),
-                            const SizedBox(height: 16),
-                            Text('Payment', style: T.heading),
-                            const SizedBox(height: 10),
-                            SwCard(
-                              onTap: _pickPay,
-                              child: Row(
-                                children: [
-                                  Icon(_pay.icon, size: 20, color: Sw.text2),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          _pay == PayMethod.cash &&
-                                                  _mode == Fulfilment.pickup
-                                              ? 'Cash at the counter'
-                                              : _pay.label,
-                                          style: T.label,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(switch (_pay) {
-                                          PayMethod.airtel ||
-                                          PayMethod.mpamba =>
-                                            'We\'ll send a request to ${_payNumber ?? s.phone}',
-                                          PayMethod.card => 'Expires 08/28',
-                                          PayMethod.wallet =>
-                                            'Balance ${mk(s.wallet)}',
-                                          PayMethod.cash =>
-                                            'Have ${mk(due)} ready',
-                                        }, style: T.meta.fig),
-                                      ],
-                                    ),
-                                  ),
-                                  Text('Change', style: T.small),
-                                ],
-                              ),
-                            ),
-                            if (_pay != PayMethod.wallet && s.wallet > 0) ...[
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Use wallet balance first',
-                                          style: T.label.regular,
-                                        ),
-                                        Text(
-                                          '${mk(s.wallet)} available',
-                                          style: T.meta.fig,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Switch(
-                                    value: _useWallet,
-                                    onChanged: (v) =>
-                                        setState(() => _useWallet = v),
-                                  ),
-                                ],
-                              ),
+                              Text('Change', style: T.small),
                             ],
-                            const SizedBox(height: 24),
-                            Text('Summary', style: T.heading),
-                            const SizedBox(height: 8),
-                            for (final l in s.cart)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
-                                child: Row(
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SwField(
+                          controller: _riderNote,
+                          hint: 'Note for the rider, like the gate colour',
+                          icon: Icons.notes_rounded,
+                        ),
+                      ] else
+                        SwCard(
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.storefront_outlined,
+                                size: 20,
+                                color: Sw.text2,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    SizedBox(
-                                      width: 28,
-                                      child: Text(
-                                        '${l.qty}×',
-                                        style: T.small.fig,
-                                      ),
+                                    Text(r.name, style: T.label),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${r.address} · ${r.distanceKm} km away',
+                                      style: T.meta.fig,
                                     ),
-                                    Expanded(
-                                      child: Text(
-                                        l.item.name,
-                                        style: T.small.tint(Sw.text),
-                                      ),
-                                    ),
-                                    Text(mk(l.total), style: T.small.fig),
                                   ],
                                 ),
                               ),
-                            const Hairline(vertical: 8),
-                            InfoRow('Subtotal', mk(s.subtotal)),
-                            if (_mode == Fulfilment.delivery)
-                              InfoRow(
-                                'Delivery fee',
-                                s.deliveryFee(_mode) == 0
-                                    ? 'Free'
-                                    : mk(s.deliveryFee(_mode)),
-                              ),
-                            InfoRow('Service fee', mk(s.fee(_mode))),
-                            if (d > 0)
-                              InfoRow(
-                                'Promo ${s.coupon!.code}',
-                                '-${mk(d)}',
-                                valueColor: Sw.success,
-                              ),
-                            const Hairline(vertical: 6),
-                            InfoRow('Total', mk(total), strong: true),
-                            // How the total is paid: never shown as a minus,
-                            // which read like a negative balance.
-                            if (walletPart > 0) ...[
-                              InfoRow('Paid from your wallet', mk(walletPart)),
-                              if (due > 0)
-                                InfoRow(
-                                  _pay == PayMethod.cash
-                                      ? 'Rest in cash'
-                                      : 'Rest with ${_pay.label}',
-                                  mk(due),
-                                )
-                              else
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    'Your wallet covers it all. ${mk(s.wallet - walletPart)} stays in your wallet',
-                                    style: T.meta.tint(Sw.success),
-                                  ),
-                                ),
                             ],
-                            const SizedBox(height: 8),
-                            Text(
-                              'You can cancel for free until ${r.name} accepts the order',
-                              style: T.meta,
+                          ),
+                        ),
+                      const SizedBox(height: 24),
+                      Text('When', style: T.heading),
+                      const SizedBox(height: 4),
+                      OptionRow(
+                        title: 'As soon as possible',
+                        subtitle: r.open ? r.eta : 'Closed until ${r.opens}',
+                        enabled: r.open,
+                        selected: _slot == null && r.open,
+                        onTap: () => setState(() {
+                          _slot = null;
+                          _repeat = 'Once';
+                        }),
+                      ),
+                      OptionRow(
+                        title: _slot == null
+                            ? 'Schedule for later'
+                            : '${dayLabel(_slot!)}, ${clock(_slot!)}',
+                        subtitle: _slot == null
+                            ? 'Pick a time, and repeat it if you like'
+                            : 'Repeats: $_repeat',
+                        selected: _slot != null,
+                        onTap: () => _pickSlot(r),
+                      ),
+                      const SizedBox(height: 16),
+                      Text('Payment', style: T.heading),
+                      const SizedBox(height: 10),
+                      SwCard(
+                        onTap: _pickPay,
+                        child: Row(
+                          children: [
+                            Icon(_pay.icon, size: 20, color: Sw.text2),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _pay == PayMethod.cash &&
+                                            _mode == Fulfilment.pickup
+                                        ? 'Cash at the counter'
+                                        : _pay.label,
+                                    style: T.label,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(switch (_pay) {
+                                    PayMethod.airtel || PayMethod.mpamba =>
+                                      'We\'ll send a request to ${_payNumber ?? s.phone}',
+                                    PayMethod.card => 'Expires 08/28',
+                                    PayMethod.wallet =>
+                                      'Balance ${mk(s.wallet)}',
+                                    PayMethod.cash => 'Have ${mk(due)} ready',
+                                  }, style: T.meta.fig),
+                                ],
+                              ),
+                            ),
+                            Text('Change', style: T.small),
+                          ],
+                        ),
+                      ),
+                      if (_pay != PayMethod.wallet && s.wallet > 0) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Use wallet balance first',
+                                    style: T.label.regular,
+                                  ),
+                                  Text(
+                                    '${mk(s.wallet)} available',
+                                    style: T.meta.fig,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: _useWallet,
+                              onChanged: (v) => setState(() => _useWallet = v),
                             ),
                           ],
                         ),
+                      ],
+                      const SizedBox(height: 24),
+                      Text('Summary', style: T.heading),
+                      const SizedBox(height: 8),
+                      for (final l in s.cart)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                child: Text('${l.qty}×', style: T.small.fig),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  l.item.name,
+                                  style: T.small.tint(Sw.text),
+                                ),
+                              ),
+                              Text(mk(l.total), style: T.small.fig),
+                            ],
+                          ),
+                        ),
+                      const Hairline(vertical: 8),
+                      InfoRow('Subtotal', mk(s.subtotal)),
+                      if (_mode == Fulfilment.delivery)
+                        InfoRow(
+                          'Delivery fee',
+                          s.deliveryFee(_mode) == 0
+                              ? 'Free'
+                              : mk(s.deliveryFee(_mode)),
+                        ),
+                      InfoRow('Service fee', mk(s.fee(_mode))),
+                      if (d > 0)
+                        InfoRow(
+                          'Promo ${s.coupon!.code}',
+                          '-${mk(d)}',
+                          valueColor: Sw.success,
+                        ),
+                      const Hairline(vertical: 6),
+                      InfoRow('Total', mk(total), strong: true),
+                      // How the total is paid: never shown as a minus,
+                      // which read like a negative balance.
+                      if (walletPart > 0) ...[
+                        InfoRow('Paid from your wallet', mk(walletPart)),
+                        if (due > 0)
+                          InfoRow(
+                            _pay == PayMethod.cash
+                                ? 'Rest in cash'
+                                : 'Rest with ${_pay.label}',
+                            mk(due),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              'Your wallet covers it all. ${mk(s.wallet - walletPart)} stays in your wallet',
+                              style: T.meta.tint(Sw.success),
+                            ),
+                          ),
+                      ],
+                      const SizedBox(height: 8),
+                      Text(
+                        'You can cancel for free until ${r.name} accepts the order',
+                        style: T.meta,
                       ),
                     ],
                   ),

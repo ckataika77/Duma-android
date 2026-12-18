@@ -18,6 +18,7 @@ dependencies:
   google_maps_flutter: ^2.18.1
   image: ^4.13.1
   image_picker: ^1.2.4
+  lottie: ^3.7.0
   morphnext: ^0.8.0
   path_provider: ^2.1.6
   qr_flutter: ^4.1.0
@@ -36,6 +37,7 @@ flutter:
     - assets/promo/
     - assets/pop/
     - assets/kitchens/
+    - assets/lottie/
   fonts:
     - family: BeyondTheMountains
       fonts:

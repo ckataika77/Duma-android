@@ -76,113 +76,102 @@ class _RateScreenState extends State<RateScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          BarPage(
+            bar: TopBar(
+              'Rate your order',
+              subtitle: '${o.id} · ${dayLabel(o.placedAt)}',
+            ),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top, bottom: 140),
               children: [
-                TopBar(
-                  'Rate your order',
-                  subtitle: '${o.id} · ${dayLabel(o.placedAt)}',
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 140),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 12),
-                            Text(
-                              'How was the food from ${o.restaurant.name}?',
-                              style: T.heading,
-                            ),
-                            const SizedBox(height: 8),
-                            _stars(
-                              _food,
-                              (v) => setState(() {
-                                _food = v;
-                                _foodTags.clear();
-                              }),
-                            ),
-                            if (_food > 0) ...[
-                              const SizedBox(height: 8),
-                              _tags(_food >= 4 ? _good : _bad, _foodTags),
-                            ],
-                            if (o.rider != null) ...[
-                              const SizedBox(height: 28),
-                              Text(
-                                'And ${o.rider!.first}, your rider?',
-                                style: T.heading,
-                              ),
-                              const SizedBox(height: 8),
-                              _stars(
-                                _rider,
-                                (v) => setState(() {
-                                  _rider = v;
-                                  _riderTags.clear();
-                                }),
-                              ),
-                              if (_rider > 0) ...[
-                                const SizedBox(height: 8),
-                                _tags(
-                                  _rider >= 4 ? _riderGood : _riderBad,
-                                  _riderTags,
-                                ),
-                              ],
-                            ],
-                            const SizedBox(height: 28),
-                            Text('Anything to add?', style: T.heading),
-                            const SizedBox(height: 10),
-                            SwField(
-                              controller: _text,
-                              hint: 'Your review is shown with your first name',
-                              maxLines: 4,
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                for (var i = 0; i < _photos; i++) ...[
-                                  PlateArt(
-                                    kind: o.lines.first.item.kind,
-                                    seed: o.lines.first.item.seed + i,
-                                    width: 64,
-                                    height: 64,
-                                    radius: 12,
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                if (_photos < 3)
-                                  InkWell(
-                                    onTap: () => setState(() => _photos++),
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Container(
-                                      width: 64,
-                                      height: 64,
-                                      decoration: BoxDecoration(
-                                        color: Sw.surface1,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: Sw.line),
-                                      ),
-                                      child: Icon(
-                                        Icons.add_a_photo_outlined,
-                                        color: Sw.text2,
-                                        size: 22,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Add up to 3 photos of your food',
-                              style: T.meta,
-                            ),
-                          ],
-                        ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'How was the food from ${o.restaurant.name}?',
+                        style: T.heading,
                       ),
+                      const SizedBox(height: 8),
+                      _stars(
+                        _food,
+                        (v) => setState(() {
+                          _food = v;
+                          _foodTags.clear();
+                        }),
+                      ),
+                      if (_food > 0) ...[
+                        const SizedBox(height: 8),
+                        _tags(_food >= 4 ? _good : _bad, _foodTags),
+                      ],
+                      if (o.rider != null) ...[
+                        const SizedBox(height: 28),
+                        Text(
+                          'And ${o.rider!.first}, your rider?',
+                          style: T.heading,
+                        ),
+                        const SizedBox(height: 8),
+                        _stars(
+                          _rider,
+                          (v) => setState(() {
+                            _rider = v;
+                            _riderTags.clear();
+                          }),
+                        ),
+                        if (_rider > 0) ...[
+                          const SizedBox(height: 8),
+                          _tags(
+                            _rider >= 4 ? _riderGood : _riderBad,
+                            _riderTags,
+                          ),
+                        ],
+                      ],
+                      const SizedBox(height: 28),
+                      Text('Anything to add?', style: T.heading),
+                      const SizedBox(height: 10),
+                      SwField(
+                        controller: _text,
+                        hint: 'Your review is shown with your first name',
+                        maxLines: 4,
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          for (var i = 0; i < _photos; i++) ...[
+                            PlateArt(
+                              kind: o.lines.first.item.kind,
+                              seed: o.lines.first.item.seed + i,
+                              width: 64,
+                              height: 64,
+                              radius: 12,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          if (_photos < 3)
+                            InkWell(
+                              onTap: () => setState(() => _photos++),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 64,
+                                height: 64,
+                                decoration: BoxDecoration(
+                                  color: Sw.surface1,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Sw.line),
+                                ),
+                                child: Icon(
+                                  Icons.add_a_photo_outlined,
+                                  color: Sw.text2,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text('Add up to 3 photos of your food', style: T.meta),
                     ],
                   ),
                 ),
@@ -284,89 +273,80 @@ class _ReportScreenState extends State<ReportScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          BarPage(
+            bar: TopBar(
+              'Report a problem',
+              subtitle: '${o.id} · ${o.restaurant.name}',
+            ),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top, bottom: 140),
               children: [
-                TopBar(
-                  'Report a problem',
-                  subtitle: '${o.id} · ${o.restaurant.name}',
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 140),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 8),
-                            Text('What went wrong?', style: T.heading),
-                            for (final t in _topics)
-                              OptionRow(
-                                title: t,
-                                selected: _topic == t,
-                                onTap: () => setState(() {
-                                  _topic = t;
-                                  _error = null;
-                                }),
-                              ),
-                            if (_topic == 'Food quality or safety') ...[
-                              const SizedBox(height: 8),
-                              SwCard(
-                                color: Sw.surface2,
-                                child: Text(
-                                  'Safety reports go straight to our trust team. If someone is unwell, get medical help first.',
-                                  style: T.small.tint(Sw.text),
-                                ),
-                              ),
-                            ],
-                            if (needsItems) ...[
-                              const SizedBox(height: 24),
-                              Text('Which dishes?', style: T.heading),
-                              for (final l in o.lines)
-                                OptionRow(
-                                  title: '${l.qty}× ${l.item.name}',
-                                  trailing: mk(l.total),
-                                  square: true,
-                                  selected: _items.contains(l),
-                                  onTap: () => setState(
-                                    () => _items.contains(l)
-                                        ? _items.remove(l)
-                                        : _items.add(l),
-                                  ),
-                                ),
-                            ],
-                            const SizedBox(height: 24),
-                            Text('Details', style: T.heading),
-                            const SizedBox(height: 10),
-                            SwField(
-                              controller: _details,
-                              hint: 'What happened?',
-                              maxLines: 4,
-                              onChanged: (_) => setState(() => _error = null),
-                            ),
-                            const SizedBox(height: 24),
-                            Text('What would help?', style: T.heading),
-                            for (final r in _resolutions)
-                              OptionRow(
-                                title: r,
-                                subtitle:
-                                    r == _resolutions.first && refundAmount > 0
-                                    ? 'Up to ${mk(refundAmount)}, usually within 15 minutes'
-                                    : null,
-                                selected: _resolution == r,
-                                onTap: () => setState(() => _resolution = r),
-                              ),
-                            if (_error != null) ...[
-                              const SizedBox(height: 12),
-                              Text(_error!, style: T.small.tint(Sw.danger)),
-                            ],
-                          ],
+                      const SizedBox(height: 8),
+                      Text('What went wrong?', style: T.heading),
+                      for (final t in _topics)
+                        OptionRow(
+                          title: t,
+                          selected: _topic == t,
+                          onTap: () => setState(() {
+                            _topic = t;
+                            _error = null;
+                          }),
                         ),
+                      if (_topic == 'Food quality or safety') ...[
+                        const SizedBox(height: 8),
+                        SwCard(
+                          color: Sw.surface2,
+                          child: Text(
+                            'Safety reports go straight to our trust team. If someone is unwell, get medical help first.',
+                            style: T.small.tint(Sw.text),
+                          ),
+                        ),
+                      ],
+                      if (needsItems) ...[
+                        const SizedBox(height: 24),
+                        Text('Which dishes?', style: T.heading),
+                        for (final l in o.lines)
+                          OptionRow(
+                            title: '${l.qty}× ${l.item.name}',
+                            trailing: mk(l.total),
+                            square: true,
+                            selected: _items.contains(l),
+                            onTap: () => setState(
+                              () => _items.contains(l)
+                                  ? _items.remove(l)
+                                  : _items.add(l),
+                            ),
+                          ),
+                      ],
+                      const SizedBox(height: 24),
+                      Text('Details', style: T.heading),
+                      const SizedBox(height: 10),
+                      SwField(
+                        controller: _details,
+                        hint: 'What happened?',
+                        maxLines: 4,
+                        onChanged: (_) => setState(() => _error = null),
                       ),
+                      const SizedBox(height: 24),
+                      Text('What would help?', style: T.heading),
+                      for (final r in _resolutions)
+                        OptionRow(
+                          title: r,
+                          subtitle: r == _resolutions.first && refundAmount > 0
+                              ? 'Up to ${mk(refundAmount)}, usually within 15 minutes'
+                              : null,
+                          selected: _resolution == r,
+                          onTap: () => setState(() => _resolution = r),
+                        ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 12),
+                        Text(_error!, style: T.small.tint(Sw.danger)),
+                      ],
                     ],
                   ),
                 ),

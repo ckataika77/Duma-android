@@ -121,60 +121,37 @@ class PaymentsScreen extends StatelessWidget {
     return Scaffold(
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          BarPage(
+            bar: const TopBar('Payment methods'),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top, bottom: 140),
               children: [
-                const TopBar('Payment methods'),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 140),
-                    children: [
-                      if (s.payMethods.isEmpty)
-                        const EmptyState(
-                          icon: Icons.credit_card_rounded,
-                          title: 'Nothing saved yet',
-                          body:
-                              'Save your Airtel Money or Mpamba number so checkout takes one tap',
-                        )
-                      else ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            Sw.pad,
-                            4,
-                            Sw.pad,
-                            12,
-                          ),
-                          child: Text(
-                            'Tap a method to use it first at checkout',
-                            style: T.meta,
-                          ),
-                        ),
-                        for (final p in s.payMethods)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              Sw.pad,
-                              0,
-                              Sw.pad,
-                              10,
-                            ),
-                            child: _MethodCard(p),
-                          ),
-                      ],
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Sw.pad,
-                          8,
-                          Sw.pad,
-                          0,
-                        ),
-                        child: Text(
-                          'Your DumaBuy wallet and cash on delivery are always available at checkout.',
-                          style: T.meta,
-                        ),
-                      ),
-                    ],
+                if (s.payMethods.isEmpty)
+                  const EmptyState(
+                    icon: Icons.credit_card_rounded,
+                    title: 'Nothing saved yet',
+                    body:
+                        'Save your Airtel Money or Mpamba number so checkout takes one tap',
+                  )
+                else ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Sw.pad, 4, Sw.pad, 12),
+                    child: Text(
+                      'Tap a method to use it first at checkout',
+                      style: T.meta,
+                    ),
+                  ),
+                  for (final p in s.payMethods)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(Sw.pad, 0, Sw.pad, 10),
+                      child: _MethodCard(p),
+                    ),
+                ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Sw.pad, 8, Sw.pad, 0),
+                  child: Text(
+                    'Your DumaBuy wallet and cash on delivery are always available at checkout.',
+                    style: T.meta,
                   ),
                 ),
               ],

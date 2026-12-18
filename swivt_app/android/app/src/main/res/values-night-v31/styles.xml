@@ -7,6 +7,8 @@
         <item name="android:windowBackground">@drawable/launch_background</item>
         <!-- Android 12+ draws its own splash: same background, so it blends in. -->
         <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
+        <!-- No app icon first: the rider opens the show. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
         <!-- No keyboard-focus outline around the whole Flutter view. -->
         <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
     </style>

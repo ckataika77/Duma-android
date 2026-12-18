@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 
 import 'models.dart';
 
-// All demo content lives here. Replace this file and store.dart to move to a
-// real API; screens only talk to AppStore.
+// Demo content. Restaurants and menus come from the API (catalog.dart); the
+// demo ones are shown only until it has answered once.
 
 const categories = <FoodCategory>[
   FoodCategory('local', 'Malawian', Icons.rice_bowl_outlined, DishKind.nsima),
@@ -59,7 +59,11 @@ const lilongweAreas = [
   'Old Town',
 ];
 
-const restaurants = <Restaurant>[
+/// What the app shows now. Replaced together by AppStore.refreshCatalog.
+List<Restaurant> restaurants = demoRestaurants;
+List<MenuItem> menu = demoMenu;
+
+const demoRestaurants = <Restaurant>[
   Restaurant(
     id: 'r1',
     name: 'Mphika Kitchen',
@@ -350,7 +354,7 @@ const _nsimaExtras = [
   Option('Chips', 1200),
 ];
 
-final menu = <MenuItem>[
+final demoMenu = <MenuItem>[
   // Mphika Kitchen
   _i(
     'm1',

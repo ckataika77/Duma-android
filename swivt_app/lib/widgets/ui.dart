@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -434,9 +435,8 @@ class BackChip extends StatelessWidget {
   );
 }
 
-/// Header row for pushed screens.
-/// The evens screen header: back chip, centred title, optional action on the
-/// right, and a hairline under it.
+/// Header row for pushed screens: back chip, centred title, optional action
+/// on the right. Give it to a [BarPage], which frosts it.
 class TopBar extends StatelessWidget {
   const TopBar(
     this.title, {
@@ -456,11 +456,8 @@ class TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: Sw.line)),
-      ),
       child: Row(
         children: [
           if (back) const BackChip() else const SizedBox(width: 40),
@@ -679,10 +676,10 @@ class RatingTag extends StatelessWidget {
         Icon(Icons.star_rounded, size: 15, color: Sw.star),
         const SizedBox(width: 3),
         Text(
-          rating.toStringAsFixed(1),
+          rating == 0 ? 'New' : rating.toStringAsFixed(1),
           style: T.small.medium.tint(Sw.text).fig,
         ),
-        if (count != null) Text(' ($count)', style: T.meta.fig),
+        if (count != null && rating > 0) Text(' ($count)', style: T.meta.fig),
       ],
     );
   }
@@ -932,6 +929,7 @@ class SwField extends StatelessWidget {
     this.inputFormatters,
     this.textCapitalization = TextCapitalization.none,
     this.readOnly = false,
+    this.obscureText = false,
     this.onTap,
   });
 
@@ -951,6 +949,7 @@ class SwField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextCapitalization textCapitalization;
   final bool readOnly;
+  final bool obscureText;
   final VoidCallback? onTap;
 
   @override
@@ -972,6 +971,9 @@ class SwField extends StatelessWidget {
       inputFormatters: inputFormatters,
       textCapitalization: textCapitalization,
       readOnly: readOnly,
+      obscureText: obscureText,
+      autocorrect: !obscureText,
+      enableSuggestions: !obscureText,
       onTap: onTap,
       style: T.body.tint(Sw.text),
       decoration: InputDecoration(
@@ -1264,9 +1266,10 @@ const showVerifiedBadge = false;
 /// The toast on screen, if any; a new one replaces it.
 OverlayEntry? _toast;
 
-/// A short message that drops in from the top, clear of the buttons at the
-/// bottom. Tap it or flick it up to dismiss it; it goes by itself after a
-/// few seconds. Touches outside it pass straight through.
+/// A short message that rises from the bottom, just above the nav pill or the
+/// screen's own bottom button if it has one (see [ToastClear]). Tap it or
+/// flick it down to dismiss it; it goes by itself after a few seconds.
+/// Touches outside it pass straight through.
 void toast(BuildContext context, String message) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
@@ -1306,8 +1309,14 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _ToastClearState.changed.addListener(_moved);
     _in.forward();
     _timer = Timer(const Duration(milliseconds: 2800), _dismiss);
+  }
+
+  /// Another screen came to the front, or a bottom bar came or went.
+  void _moved() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _dismiss() async {
@@ -1320,6 +1329,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    _ToastClearState.changed.removeListener(_moved);
     _timer?.cancel();
     _in.dispose();
     super.dispose();
@@ -1327,22 +1337,28 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
+    final clear = _ToastClearState.height();
+    final bottom = math.max(
+      clear > 0 ? clear + 12 : MediaQuery.viewPaddingOf(context).bottom + 16,
+      MediaQuery.viewInsetsOf(context).bottom + 12,
+    );
     final curve = CurvedAnimation(parent: _in, curve: Curves.easeOutCubic);
-    return Positioned(
-      top: top + 8,
+    return AnimatedPositioned(
+      duration: Sw.med,
+      curve: Sw.ease,
+      bottom: bottom,
       left: 16,
       right: 16,
       child: SlideTransition(
         position: Tween(
-          begin: const Offset(0, -1.4),
+          begin: const Offset(0, 0.8),
           end: Offset.zero,
         ).animate(curve),
         child: FadeTransition(
           opacity: curve,
           child: Dismissible(
             key: const ValueKey('toast'),
-            direction: DismissDirection.up,
+            direction: DismissDirection.down,
             onDismissed: (_) {
               _leaving = true;
               _timer?.cancel();
@@ -1385,6 +1401,72 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// Marks something pinned to the bottom of a screen, so a [toast] sits above
+/// it instead of over it.
+class ToastClear extends StatefulWidget {
+  const ToastClear({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<ToastClear> createState() => _ToastClearState();
+}
+
+class _ToastClearState extends State<ToastClear> {
+  static final _all = <_ToastClearState>{};
+  static final changed = ValueNotifier(0);
+
+  /// From the bottom of the screen to the top of the highest pinned thing on
+  /// the screen in front; 0 if it has none.
+  static double height() {
+    var most = 0.0;
+    for (final s in _all) {
+      if (!s.mounted || !s._inFront) continue;
+      final box = s.context.findRenderObject() as RenderBox?;
+      // Measured within the screen, so a page transition doesn't skew it.
+      final screen =
+          s.context
+                  .findRootAncestorStateOfType<ScaffoldState>()
+                  ?.context
+                  .findRenderObject()
+              as RenderBox?;
+      if (box == null || screen == null || !box.hasSize || !screen.hasSize) {
+        continue;
+      }
+      final top = box.localToGlobal(Offset.zero, ancestor: screen).dy;
+      most = math.max(most, screen.size.height - top);
+    }
+    return most;
+  }
+
+  bool _inFront = true;
+
+  static void _tell() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => changed.value++);
+
+  @override
+  void initState() {
+    super.initState();
+    _all.add(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _inFront = ModalRoute.of(context)?.isCurrent ?? true;
+    _tell();
+  }
+
+  @override
+  void dispose() {
+    _all.remove(this);
+    _tell();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The evens confirm sheet: handle, centred title and body, then a narrow
@@ -1497,22 +1579,8 @@ class _FrostPageState extends State<FrostPage> {
     final top = MediaQuery.paddingOf(context).top;
     return Stack(
       children: [
-        NotificationListener<Notification>(
-          onNotification: (n) {
-            final m = switch (n) {
-              ScrollNotification(:final metrics, :final depth)
-                  when depth == 0 =>
-                metrics,
-              ScrollMetricsNotification(:final metrics, :final depth)
-                  when depth == 0 =>
-                metrics,
-              _ => null,
-            };
-            if (m == null || m.axis != Axis.vertical) return false;
-            final on = m.pixels > 4;
-            if (on != _scrolled) setState(() => _scrolled = on);
-            return false;
-          },
+        _ScrollWatch(
+          onChanged: (on) => setState(() => _scrolled = on),
           child: ListView(
             padding: EdgeInsets.fromLTRB(
               Sw.pad,
@@ -1527,38 +1595,138 @@ class _FrostPageState extends State<FrostPage> {
           left: 0,
           right: 0,
           top: 0,
-          // Rounded at the bottom, like the nav pill, once it turns solid.
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(Sw.rBar),
-            ),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(
-                sigmaX: _scrolled ? 18 : 0,
-                sigmaY: _scrolled ? 18 : 0,
-              ),
-              child: AnimatedContainer(
-                duration: Sw.fast,
-                curve: Curves.easeOut,
-                decoration: BoxDecoration(
-                  color: Sw.bg.withValues(alpha: _scrolled ? 0.6 : 0),
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(Sw.rBar),
-                  ),
-                  border: Border.all(
-                    color: _scrolled ? Sw.line : Colors.transparent,
-                    width: 0.6,
-                  ),
-                ),
-                padding: EdgeInsets.fromLTRB(Sw.pad, top + 10, Sw.pad, 10),
-                child: SizedBox(height: 44, child: widget.header),
-              ),
+          child: FrostBar(
+            on: _scrolled,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(Sw.pad, top + 10, Sw.pad, 10),
+              child: SizedBox(height: 44, child: widget.header),
             ),
           ),
         ),
       ],
     );
   }
+}
+
+/// The surface of every top bar: clear at rest, and frosted glass with a
+/// hairline once content passes beneath it.
+class FrostBar extends StatelessWidget {
+  const FrostBar({super.key, required this.on, required this.child});
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // Rounded at the bottom, like the nav pill, once it turns solid.
+    const radius = BorderRadius.vertical(bottom: Radius.circular(Sw.rBar));
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: on ? 18 : 0, sigmaY: on ? 18 : 0),
+        child: AnimatedContainer(
+          duration: Sw.fast,
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: Sw.bg.withValues(alpha: on ? 0.6 : 0),
+            borderRadius: radius,
+            border: Border.all(
+              color: on ? Sw.line : Colors.transparent,
+              width: 0.6,
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Says when the vertical list inside it has content above its top edge.
+class _ScrollWatch extends StatefulWidget {
+  const _ScrollWatch({required this.onChanged, required this.child});
+  final ValueChanged<bool> onChanged;
+  final Widget child;
+
+  @override
+  State<_ScrollWatch> createState() => _ScrollWatchState();
+}
+
+class _ScrollWatchState extends State<_ScrollWatch> {
+  bool _on = false;
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<Notification>(
+    onNotification: (n) {
+      final m = switch (n) {
+        ScrollNotification(:final metrics, :final depth) when depth == 0 =>
+          metrics,
+        ScrollMetricsNotification(:final metrics, :final depth)
+            when depth == 0 =>
+          metrics,
+        _ => null,
+      };
+      if (m == null || m.axis != Axis.vertical) return false;
+      // A chat is laid out from the bottom, so its top is the far end.
+      final on =
+          (m.axisDirection == AxisDirection.up ? m.extentAfter : m.pixels) > 4;
+      if (on != _on) {
+        _on = on;
+        widget.onChanged(on);
+      }
+      return false;
+    },
+    child: widget.child,
+  );
+}
+
+/// The body of a pushed screen: its content scrolls under a frosted [bar].
+/// [builder] gets the height to leave at the top of the content. Anything in
+/// [below] stays fixed under the bar, on the same glass.
+class BarPage extends StatefulWidget {
+  const BarPage({
+    super.key,
+    required this.bar,
+    this.below = const [],
+    required this.builder,
+  });
+  final TopBar bar;
+  final List<Widget> below;
+  final Widget Function(BuildContext context, double top) builder;
+
+  @override
+  State<BarPage> createState() => _BarPageState();
+}
+
+class _BarPageState extends State<BarPage> {
+  bool _scrolled = false;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.transparent,
+    // The screen's own Scaffold already makes room for the keyboard.
+    resizeToAvoidBottomInset: false,
+    extendBodyBehindAppBar: true,
+    // Takes the height it needs, up to this; the body is told the real one.
+    appBar: PreferredSize(
+      preferredSize: const Size.fromHeight(400),
+      child: FrostBar(
+        on: _scrolled,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [widget.bar, ...widget.below],
+          ),
+        ),
+      ),
+    ),
+    body: _ScrollWatch(
+      onChanged: (on) => setState(() => _scrolled = on),
+      child: Builder(
+        builder: (c) => widget.builder(c, MediaQuery.paddingOf(c).top),
+      ),
+    ),
+  );
 }
 
 /// Primary action pinned to the bottom of a pushed screen. Use inside a Stack.
@@ -1585,7 +1753,7 @@ class BottomCta extends StatelessWidget {
           stops: const [0.7, 1],
         ),
       ),
-      child: child,
+      child: ToastClear(child: child),
     ),
   );
 }

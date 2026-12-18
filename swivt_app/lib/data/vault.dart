@@ -13,6 +13,7 @@ class Vault {
   static const signedIn = 'session.signedIn';
   static const guest = 'session.guest';
   static const phone = 'session.phone';
+  static const token = 'session.token';
   static const name = 'profile.name';
   static const email = 'profile.email';
   static const photo = 'profile.photo';

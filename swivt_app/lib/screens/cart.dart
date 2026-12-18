@@ -89,30 +89,26 @@ class _CartScreenState extends State<CartScreen> {
 
     if (r == null) {
       return Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              const TopBar('Your cart'),
-              Expanded(
-                child: Center(
-                  child: EmptyState(
-                    icon: Icons.shopping_bag_outlined,
-                    title: 'Your cart is empty',
-                    body:
-                        'Add dishes from a restaurant and they will show up here',
-                    action: SwButton(
-                      'Find food',
-                      compact: true,
-                      expand: false,
-                      onPressed: () {
-                        Navigator.of(context).popUntil((r) => r.isFirst);
-                        ShellScreen.of(context)?.goTab(0);
-                      },
-                    ),
-                  ),
+        body: BarPage(
+          bar: const TopBar('Your cart'),
+          builder: (_, top) => SafeArea(
+            top: false,
+            child: Center(
+              child: EmptyState(
+                icon: Icons.shopping_bag_outlined,
+                title: 'Your cart is empty',
+                body: 'Add dishes from a restaurant and they will show up here',
+                action: SwButton(
+                  'Find food',
+                  compact: true,
+                  expand: false,
+                  onPressed: () {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                    ShellScreen.of(context)?.goTab(0);
+                  },
                 ),
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -134,261 +130,240 @@ class _CartScreenState extends State<CartScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          BarPage(
+            bar: TopBar(
+              'Your cart',
+              subtitle: r.name,
+              trailing: TextButton(
+                onPressed: () async {
+                  final ok = await confirmAction(
+                    context,
+                    title: 'Clear your cart?',
+                    body: 'This removes everything from ${r.name}.',
+                    confirmLabel: 'Clear cart',
+                    danger: true,
+                  );
+                  if (ok && context.mounted) context.act.clearCart();
+                },
+                child: Text('Clear', style: T.small),
+              ),
+            ),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top, bottom: 140),
               children: [
-                TopBar(
-                  'Your cart',
-                  subtitle: r.name,
-                  trailing: TextButton(
-                    onPressed: () async {
-                      final ok = await confirmAction(
-                        context,
-                        title: 'Clear your cart?',
-                        body: 'This removes everything from ${r.name}.',
-                        confirmLabel: 'Clear cart',
-                        danger: true,
-                      );
-                      if (ok && context.mounted) context.act.clearCart();
-                    },
-                    child: Text('Clear', style: T.small),
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 140),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                      for (final (i, l) in s.cart.indexed) ...[
+                        if (i > 0) const Hairline(),
+                        _LineRow(l),
+                      ],
+                      const Hairline(),
+                      InkWell(
+                        onTap: () =>
+                            go(context, RestaurantScreen(restaurant: r)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.add_rounded,
+                                size: 20,
+                                color: Sw.text2,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Add more from ${r.name}',
+                                style: T.label.regular,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SwCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (final (i, l) in s.cart.indexed) ...[
-                              if (i > 0) const Hairline(),
-                              _LineRow(l),
-                            ],
-                            const Hairline(),
-                            InkWell(
-                              onTap: () =>
-                                  go(context, RestaurantScreen(restaurant: r)),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.add_rounded,
-                                      size: 20,
-                                      color: Sw.text2,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      'Add more from ${r.name}',
-                                      style: T.label.regular,
-                                    ),
-                                  ],
-                                ),
-                              ),
+                            Text(
+                              toFree > 0
+                                  ? 'Add ${mk(toFree)} more for free delivery'
+                                  : 'Free delivery on this order',
+                              style: T.small.tint(Sw.text).fig,
                             ),
-                            const SizedBox(height: 8),
-                            SwCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    toFree > 0
-                                        ? 'Add ${mk(toFree)} more for free delivery'
-                                        : 'Free delivery on this order',
-                                    style: T.small.tint(Sw.text).fig,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  RouteMark(
-                                    progress:
-                                        s.subtotal / AppStore.freeDeliveryFrom,
-                                    width: double.infinity,
-                                    thickness: 3,
-                                  ),
-                                ],
-                              ),
+                            const SizedBox(height: 10),
+                            RouteMark(
+                              progress: s.subtotal / AppStore.freeDeliveryFrom,
+                              width: double.infinity,
+                              thickness: 3,
                             ),
-                            if (short > 0) ...[
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.error_outline_rounded,
-                                    size: 16,
-                                    color: Sw.danger,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      '${r.name} has a ${mk(r.minOrder)} minimum. Add ${mk(short)} more',
-                                      style: T.meta.tint(Sw.danger).fig,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
                           ],
                         ),
                       ),
-                      if (suggestions.isNotEmpty) ...[
-                        const SizedBox(height: 28),
-                        const SectionHeader('Often ordered with'),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          height: 176,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: Sw.pad,
-                            ),
-                            itemCount: suggestions.length.clamp(0, 6),
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 12),
-                            itemBuilder: (_, i) => _Suggestion(suggestions[i]),
-                          ),
-                        ),
-                      ],
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      if (short > 0) ...[
+                        const SizedBox(height: 10),
+                        Row(
                           children: [
-                            const SizedBox(height: 28),
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.restaurant_outlined,
-                                  size: 20,
-                                  color: Sw.text2,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Include cutlery',
-                                        style: T.label.regular,
-                                      ),
-                                      Text(
-                                        'Leave it off if you have your own',
-                                        style: T.meta,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Switch(
-                                  value: s.cutlery,
-                                  onChanged: context.act.setCutlery,
-                                ),
-                              ],
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 16,
+                              color: Sw.danger,
                             ),
-                            const SizedBox(height: 16),
-                            SwField(
-                              controller: _note,
-                              hint: 'Note for the kitchen',
-                              icon: Icons.edit_note_rounded,
-                              onChanged: (v) => context.act.kitchenNote = v,
-                            ),
-                            const SizedBox(height: 16),
-                            if (c == null)
-                              SwCard(
-                                onTap: () => go(context, const CouponsScreen()),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.local_offer_outlined,
-                                      size: 20,
-                                      color: Sw.text2,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Add a promo code',
-                                        style: T.label.regular,
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.chevron_right_rounded,
-                                      color: Sw.text3,
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else
-                              SwCard(
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.local_offer_outlined,
-                                      size: 20,
-                                      color: Sw.text2,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(c.code, style: T.label.fig),
-                                          Text(
-                                            d > 0
-                                                ? 'You save ${mk(d)}'
-                                                : c.type ==
-                                                          CouponType
-                                                              .freeDelivery &&
-                                                      s.subtotal >= c.minSpend
-                                                ? 'Free delivery applies at checkout'
-                                                : 'Add ${mk(c.minSpend - s.subtotal)} more to use it',
-                                            style: T.meta.fig,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    TextButton(
-                                      onPressed: context.act.removeCoupon,
-                                      child: Text('Remove', style: T.small),
-                                    ),
-                                  ],
-                                ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${r.name} has a ${mk(r.minOrder)} minimum. Add ${mk(short)} more',
+                                style: T.meta.tint(Sw.danger).fig,
                               ),
-                            const SizedBox(height: 28),
-                            Text('Summary', style: T.heading),
-                            const SizedBox(height: 8),
-                            InfoRow('Subtotal', mk(s.subtotal)),
-                            InfoRow(
-                              'Delivery fee',
-                              s.deliveryFee(Fulfilment.delivery) == 0
-                                  ? 'Free'
-                                  : mk(s.deliveryFee(Fulfilment.delivery)),
-                            ),
-                            InfoRow('Service fee', mk(AppStore.serviceFee)),
-                            if (d > 0)
-                              InfoRow(
-                                'Promo ${c!.code}',
-                                '-${mk(d)}',
-                                valueColor: Sw.success,
-                              ),
-                            const Hairline(vertical: 6),
-                            InfoRow(
-                              'Total',
-                              mk(s.total(Fulfilment.delivery)),
-                              strong: true,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Pickup orders pay no delivery fee. You choose at checkout.',
-                              style: T.meta,
                             ),
                           ],
                         ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (suggestions.isNotEmpty) ...[
+                  const SizedBox(height: 28),
+                  const SectionHeader('Often ordered with'),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 176,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                      itemCount: suggestions.length.clamp(0, 6),
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (_, i) => _Suggestion(suggestions[i]),
+                    ),
+                  ),
+                ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 28),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.restaurant_outlined,
+                            size: 20,
+                            color: Sw.text2,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Include cutlery', style: T.label.regular),
+                                Text(
+                                  'Leave it off if you have your own',
+                                  style: T.meta,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: s.cutlery,
+                            onChanged: context.act.setCutlery,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      SwField(
+                        controller: _note,
+                        hint: 'Note for the kitchen',
+                        icon: Icons.edit_note_rounded,
+                        onChanged: (v) => context.act.kitchenNote = v,
+                      ),
+                      const SizedBox(height: 16),
+                      if (c == null)
+                        SwCard(
+                          onTap: () => go(context, const CouponsScreen()),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.local_offer_outlined,
+                                size: 20,
+                                color: Sw.text2,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Add a promo code',
+                                  style: T.label.regular,
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: Sw.text3,
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        SwCard(
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.local_offer_outlined,
+                                size: 20,
+                                color: Sw.text2,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(c.code, style: T.label.fig),
+                                    Text(
+                                      d > 0
+                                          ? 'You save ${mk(d)}'
+                                          : c.type == CouponType.freeDelivery &&
+                                                s.subtotal >= c.minSpend
+                                          ? 'Free delivery applies at checkout'
+                                          : 'Add ${mk(c.minSpend - s.subtotal)} more to use it',
+                                      style: T.meta.fig,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: context.act.removeCoupon,
+                                child: Text('Remove', style: T.small),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 28),
+                      Text('Summary', style: T.heading),
+                      const SizedBox(height: 8),
+                      InfoRow('Subtotal', mk(s.subtotal)),
+                      InfoRow(
+                        'Delivery fee',
+                        s.deliveryFee(Fulfilment.delivery) == 0
+                            ? 'Free'
+                            : mk(s.deliveryFee(Fulfilment.delivery)),
+                      ),
+                      InfoRow('Service fee', mk(AppStore.serviceFee)),
+                      if (d > 0)
+                        InfoRow(
+                          'Promo ${c!.code}',
+                          '-${mk(d)}',
+                          valueColor: Sw.success,
+                        ),
+                      const Hairline(vertical: 6),
+                      InfoRow(
+                        'Total',
+                        mk(s.total(Fulfilment.delivery)),
+                        strong: true,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Pickup orders pay no delivery fee. You choose at checkout.',
+                        style: T.meta,
                       ),
                     ],
                   ),
@@ -423,6 +398,7 @@ class _LineRow extends StatelessWidget {
         children: [
           PlateArt(
             kind: l.item.kind,
+            image: l.item.image,
             seed: l.item.seed,
             width: 56,
             height: 56,
@@ -476,7 +452,13 @@ class _Suggestion extends StatelessWidget {
           children: [
             Stack(
               children: [
-                PlateArt(kind: m.kind, seed: m.seed, height: 104, radius: 14),
+                PlateArt(
+                  image: m.image,
+                  kind: m.kind,
+                  seed: m.seed,
+                  height: 104,
+                  radius: 14,
+                ),
                 Positioned(
                   right: 6,
                   bottom: 6,
@@ -537,92 +519,89 @@ class _CouponsScreenState extends State<CouponsScreen> {
   Widget build(BuildContext context) {
     final s = context.store;
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            const TopBar('Promo codes'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Sw.pad, 8, Sw.pad, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: SwField(
-                      controller: _ctrl,
-                      hint: 'Enter a code',
-                      textCapitalization: TextCapitalization.characters,
-                      errorText: _error,
-                      onChanged: (_) => setState(() => _error = null),
-                      onSubmitted: _apply,
-                    ),
+      body: BarPage(
+        bar: const TopBar('Promo codes'),
+        below: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Sw.pad, 8, Sw.pad, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: SwField(
+                    controller: _ctrl,
+                    hint: 'Enter a code',
+                    textCapitalization: TextCapitalization.characters,
+                    errorText: _error,
+                    onChanged: (_) => setState(() => _error = null),
+                    onSubmitted: _apply,
                   ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    height: 56,
-                    child: SwButton(
-                      'Apply',
-                      expand: false,
-                      onPressed: () => _apply(_ctrl.text),
-                    ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  height: 56,
+                  child: SwButton(
+                    'Apply',
+                    expand: false,
+                    onPressed: () => _apply(_ctrl.text),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(Sw.pad, 0, Sw.pad, 32),
-                itemCount: s.coupons.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, i) {
-                  final c = s.coupons[i];
-                  final short = c.minSpend - s.subtotal;
-                  final status = c.expired
-                      ? 'Ended ${dayMonth(c.expires)}'
-                      : short > 0
-                      ? 'Add ${mk(short)} more to use'
-                      : 'Ready to use';
-                  return Opacity(
-                    opacity: c.expired ? 0.5 : 1,
-                    child: SwCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          const SizedBox(height: 20),
+        ],
+        builder: (_, top) => SafeArea(
+          top: false,
+          child: ListView.separated(
+            padding: EdgeInsets.fromLTRB(Sw.pad, top + 0, Sw.pad, 32),
+            itemCount: s.coupons.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) {
+              final c = s.coupons[i];
+              final short = c.minSpend - s.subtotal;
+              final status = c.expired
+                  ? 'Ended ${dayMonth(c.expires)}'
+                  : short > 0
+                  ? 'Add ${mk(short)} more to use'
+                  : 'Ready to use';
+              return Opacity(
+                opacity: c.expired ? 0.5 : 1,
+                child: SwCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(child: Text(c.code, style: T.label.fig)),
-                              Text(
-                                status,
-                                style: T.meta.fig.tint(
-                                  !c.expired && short <= 0
-                                      ? Sw.success
-                                      : Sw.text3,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(c.title, style: T.small.tint(Sw.text)),
-                          const SizedBox(height: 2),
+                          Expanded(child: Text(c.code, style: T.label.fig)),
                           Text(
-                            'Minimum ${mk(c.minSpend)} · ends ${dayMonth(c.expires)}',
-                            style: T.meta.fig,
-                          ),
-                          const SizedBox(height: 12),
-                          SwButton(
-                            'Use this code',
-                            kind: BtnKind.secondary,
-                            compact: true,
-                            onPressed: c.expired ? null : () => _apply(c.code),
+                            status,
+                            style: T.meta.fig.tint(
+                              !c.expired && short <= 0 ? Sw.success : Sw.text3,
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
+                      const SizedBox(height: 6),
+                      Text(c.title, style: T.small.tint(Sw.text)),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Minimum ${mk(c.minSpend)} · ends ${dayMonth(c.expires)}',
+                        style: T.meta.fig,
+                      ),
+                      const SizedBox(height: 12),
+                      SwButton(
+                        'Use this code',
+                        kind: BtnKind.secondary,
+                        compact: true,
+                        onPressed: c.expired ? null : () => _apply(c.code),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

@@ -27,7 +27,15 @@ const _photoCount = {
 String foodPhoto(DishKind kind, int seed) =>
     'assets/food/${kind.name}_${seed.abs() % _photoCount[kind]!}.jpg';
 
-/// A food photo for a dish kind. [seed] picks among the photos of that kind.
+/// The dish's own photo, or a stock one.
+String dishPhoto(MenuItem m) => m.image ?? foodPhoto(m.kind, m.seed);
+
+/// A picture from a link or from the app's assets.
+ImageProvider photoFrom(String src) =>
+    src.startsWith('http') ? NetworkImage(src) : AssetImage(src);
+
+/// A food photo: [image] when there is one, else (or if it won't load) a stock
+/// photo for the dish kind. [seed] picks among the photos of that kind.
 class PlateArt extends StatelessWidget {
   const PlateArt({
     super.key,
@@ -37,8 +45,10 @@ class PlateArt extends StatelessWidget {
     this.width,
     this.radius = 0,
     this.dim = false,
+    this.image,
   });
 
+  final String? image;
   final DishKind kind;
   final int seed;
   final double? height;
@@ -48,15 +58,23 @@ class PlateArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget img = Image.asset(
-      foodPhoto(kind, seed),
+    final stock = foodPhoto(kind, seed);
+    Widget picture(String src, ImageErrorWidgetBuilder onError) => Image(
+      image: ResizeImage(photoFrom(src), width: 900),
       fit: BoxFit.cover,
       height: height,
       width: width ?? double.infinity,
-      cacheWidth: 900,
       gaplessPlayback: true,
-      errorBuilder: (_, _, _) => ColoredBox(color: Sw.surface2),
+      // A photo on its way in from the network leaves no bare gap.
+      frameBuilder: (_, child, frame, sync) => sync || frame != null
+          ? child
+          : ColoredBox(color: Sw.surface2, child: child),
+      errorBuilder: onError,
     );
+    Widget blank(_, _, _) => ColoredBox(color: Sw.surface2);
+    Widget img = image == null
+        ? picture(stock, blank)
+        : picture(image!, (_, _, _) => picture(stock, blank));
     if (dim) {
       img = ColorFiltered(
         colorFilter: const ColorFilter.matrix([

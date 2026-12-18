@@ -165,34 +165,35 @@ class OrderScreen extends StatelessWidget {
     return Scaffold(
       body: Stack(
         children: [
-          ListView(
-            padding: EdgeInsets.zero,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(top: top),
-                child: TopBar(o.id, subtitle: r.name),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 8),
-                    _StatusCard(o, sub: sub),
-                    if (o.awaitingHandover) ...[
-                      const SizedBox(height: 16),
-                      HandoverCard(o),
+          BarPage(
+            bar: TopBar(o.id, subtitle: r.name),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 8),
+                      _StatusCard(o, sub: sub),
+                      if (o.awaitingHandover) ...[
+                        const SizedBox(height: 16),
+                        HandoverCard(o),
+                      ],
+                      if (o.rider != null && o.status.active) ...[
+                        const SizedBox(height: 16),
+                        _RiderCard(o),
+                      ],
+                      ..._tail(context, o),
+                      SizedBox(
+                        height: MediaQuery.paddingOf(context).bottom + 32,
+                      ),
                     ],
-                    if (o.rider != null && o.status.active) ...[
-                      const SizedBox(height: 16),
-                      _RiderCard(o),
-                    ],
-                    ..._tail(context, o),
-                    SizedBox(height: MediaQuery.paddingOf(context).bottom + 32),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           // Keeps scrolled text from running under the status bar.
           Positioned(
@@ -338,57 +339,59 @@ class OrderScreen extends StatelessWidget {
                 color: Sw.bg,
                 border: Border(top: BorderSide(color: Sw.line)),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: SwButton(
-                      'Share',
-                      icon: Icons.ios_share_rounded,
-                      kind: BtnKind.secondary,
-                      compact: true,
-                      onPressed: () => toast(
-                        context,
-                        'Sharing a live link comes in the full version',
+              child: ToastClear(
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: SwButton(
+                        'Share',
+                        icon: Icons.ios_share_rounded,
+                        kind: BtnKind.secondary,
+                        compact: true,
+                        onPressed: () => toast(
+                          context,
+                          'Sharing a live link comes in the full version',
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 3,
-                    child: codeTime
-                        ? SwButton(
-                            'Delivery code',
-                            icon: Icons.qr_code_2_rounded,
-                            compact: true,
-                            onPressed: () => showSwSheet(
-                              context,
-                              builder: (c) => Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  Sw.pad,
-                                  20,
-                                  Sw.pad,
-                                  24,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 3,
+                      child: codeTime
+                          ? SwButton(
+                              'Delivery code',
+                              icon: Icons.qr_code_2_rounded,
+                              compact: true,
+                              onPressed: () => showSwSheet(
+                                context,
+                                builder: (c) => Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    Sw.pad,
+                                    20,
+                                    Sw.pad,
+                                    24,
+                                  ),
+                                  child: HandoverCard(o),
                                 ),
-                                child: HandoverCard(o),
+                              ),
+                            )
+                          : SwButton(
+                              'Message ${r.name}',
+                              icon: Icons.chat_bubble_outline_rounded,
+                              compact: true,
+                              onPressed: () => go(
+                                context,
+                                ChatScreen(
+                                  threadId: 'kitchen:${o.id}',
+                                  title: r.name,
+                                  subtitle: 'About ${o.id}',
+                                ),
                               ),
                             ),
-                          )
-                        : SwButton(
-                            'Message ${r.name}',
-                            icon: Icons.chat_bubble_outline_rounded,
-                            compact: true,
-                            onPressed: () => go(
-                              context,
-                              ChatScreen(
-                                threadId: 'kitchen:${o.id}',
-                                title: r.name,
-                                subtitle: 'About ${o.id}',
-                              ),
-                            ),
-                          ),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

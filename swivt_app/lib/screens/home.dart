@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
 import '../data/fake_data.dart';
 import '../data/models.dart';
@@ -14,11 +15,11 @@ import '../widgets/art.dart';
 import '../widgets/count_badge.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/ui.dart';
+import 'active_order_card.dart';
 import 'addresses.dart';
 import 'cart.dart';
 import 'home_feed.dart';
 import 'inbox.dart';
-import 'order_screen.dart';
 import 'restaurant.dart';
 import 'shell.dart';
 
@@ -81,22 +82,39 @@ class _HomeScreenState extends State<HomeScreen> {
     _load();
   }
 
-  /// Loads the feed, showing skeletons meanwhile. With no server yet this
-  /// re-reads the phone's location (when delivering there) and gives the
-  /// pictures a moment to decode; a real fetch goes here.
+  /// The pin the feed was loaded for.
+  LatLng? _pin;
+
+  /// Loads the feed, showing skeletons meanwhile. Re-reads the phone's
+  /// location first when delivering there: what delivers depends on it.
   Future<void> _load() async {
     setState(() => _loading = true);
     final s = context.act;
-    await Future.wait([
-      Future<void>.delayed(const Duration(milliseconds: 700)),
-      if (s.address?.id == 'current')
-        addressHere()
-            .then((here) {
-              if (here != null && mounted) s.saveAddress(here);
-            })
-            .catchError((_) {}),
-    ]);
-    if (mounted) setState(() => _loading = false);
+    if (s.address?.id == 'current') {
+      try {
+        final here = await addressHere();
+        if (here != null && mounted) s.saveAddress(here);
+      } catch (_) {
+        // The last known place will do.
+      }
+    }
+    bool ok;
+    do {
+      _pin = s.address?.at;
+      ok = await s.refreshCatalog();
+      // Another address was chosen meanwhile.
+    } while (mounted && _pin != s.address?.at);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (!ok) {
+      toast(context, 'We couldn\u2019t reach DumaBuy. Pull down to try again');
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loading && _pin != context.store.address?.at) _load();
   }
 
   @override
@@ -110,9 +128,14 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Restaurants that match the category, the filters and the query. A query
   /// matches the name, the cuisine or any dish on the menu; [dishFor] keeps
   /// the matching dish so the card can say why it's there.
+  ///
+  /// Plain browsing lists only the known brands, the ones with a logo; the
+  /// rest are found by searching or by category.
   List<Restaurant> _results(_Filters f, [Map<String, MenuItem>? dishFor]) {
     final q = _query.trim().toLowerCase();
+    final brandsOnly = q.isEmpty && _category == null;
     final list = restaurants.where((r) {
+      if (brandsOnly && r.logo == null) return false;
       if (_category != null && !r.categoryIds.contains(_category)) return false;
       if (f.openNow && !r.open) return false;
       if (f.freeDelivery && r.deliveryFee != 0) return false;
@@ -476,6 +499,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   RestaurantGrid(
                     list,
                     dishFor: dishFor,
+                    // Dishes from the same kitchens fill the rest.
+                    dishes: !searching && _category == null
+                        ? dishesFrom(list, count: 12 - list.length)
+                        : const [],
                     keyPrefix: '${_category}_${_filters.sort}_',
                   ),
                 ],
@@ -1053,45 +1080,6 @@ class _CategoriesSheet extends StatelessWidget {
   }
 }
 
-class ActiveOrderCard extends StatelessWidget {
-  const ActiveOrderCard(this.o, {super.key});
-  final Order o;
-
-  @override
-  Widget build(BuildContext context) {
-    return ShineCard(
-      onTap: () => go(context, OrderScreen(orderId: o.id)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(o.restaurant.name, style: T.small)),
-              Text(
-                o.isDelivery ? 'Arrives ${clock(o.etaAt)}' : 'Pickup',
-                style: T.small.fig,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(o.headline, style: T.heading),
-          const SizedBox(height: 14),
-          RouteMark(progress: o.progress, width: double.infinity, thickness: 3),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Text(o.id, style: T.meta.fig),
-              const Spacer(),
-              Text('Track order', style: T.small.tint(Sw.text)),
-              Icon(Icons.chevron_right_rounded, size: 18, color: Sw.text3),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// One restaurant: its photo, name, rating and what delivery costs.
 /// The whole card opens the restaurant's menu.
 class RestaurantCard extends StatelessWidget {
@@ -1127,6 +1115,7 @@ class RestaurantCard extends StatelessWidget {
                 children: [
                   PlateArt(
                     kind: r.kind,
+                    image: r.cover,
                     seed: r.seed,
                     height: compact ? 120 : 172,
                     dim: !r.open,
@@ -1196,7 +1185,8 @@ class RestaurantCard extends StatelessWidget {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        if (showVerifiedBadge && r.verified) ...[
+                                        if (showVerifiedBadge &&
+                                            r.verified) ...[
                                           const SizedBox(width: 4),
                                           Icon(
                                             Icons.verified_rounded,

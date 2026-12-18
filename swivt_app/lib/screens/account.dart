@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/api.dart';
 import '../data/store.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
@@ -402,7 +403,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  void _save() {
+  bool _saving = false;
+
+  Future<void> _save() async {
     final name = _name.text.trim();
     final email = _email.text.trim();
     setState(() {
@@ -416,7 +419,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           : null;
     });
     if (_nameError != null || _emailError != null) return;
-    context.act.updateProfile(name: name, email: email, birthday: _birthday);
+    setState(() => _saving = true);
+    try {
+      await context.act.updateProfile(
+        name: name,
+        email: email,
+        birthday: _birthday,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      toast(context, apiErrorText(e));
+      return;
+    }
+    if (!mounted) return;
     toast(context, 'Profile saved');
     Navigator.pop(context);
   }
@@ -427,116 +443,111 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          BarPage(
+            bar: const TopBar('Edit profile'),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top, bottom: 140),
               children: [
-                const TopBar('Edit profile'),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 140),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 8),
-                            Center(
-                              child: Semantics(
-                                button: true,
-                                label: s.photoPath == null
-                                    ? 'Add a profile photo'
-                                    : 'Change profile photo',
-                                child: PressScale(
-                                  child: GestureDetector(
-                                    onTap: _pickPhoto,
-                                    child: Stack(
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        Initials(
-                                          _name.text.isEmpty
-                                              ? s.name
-                                              : _name.text,
-                                          size: 96,
-                                          photo: s.photoPath,
-                                        ),
-                                        // A camera badge says the photo
-                                        // can be changed.
-                                        Positioned(
-                                          right: -2,
-                                          bottom: -2,
-                                          child: Container(
-                                            width: 34,
-                                            height: 34,
-                                            decoration: BoxDecoration(
-                                              color: Sw.accent,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: Sw.bg,
-                                                width: 3,
-                                              ),
-                                            ),
-                                            child: Icon(
-                                              Icons.photo_camera_rounded,
-                                              size: 15,
-                                              color: Sw.onAccent,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Center(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                      const SizedBox(height: 8),
+                      Center(
+                        child: Semantics(
+                          button: true,
+                          label: s.photoPath == null
+                              ? 'Add a profile photo'
+                              : 'Change profile photo',
+                          child: PressScale(
+                            child: GestureDetector(
+                              onTap: _pickPhoto,
+                              child: Stack(
+                                clipBehavior: Clip.none,
                                 children: [
-                                  TextButton(
-                                    onPressed: _pickPhoto,
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: Sw.accentInk,
-                                    ),
-                                    child: Text(
-                                      s.photoPath == null
-                                          ? 'Add a photo'
-                                          : 'Change photo',
+                                  Initials(
+                                    _name.text.isEmpty ? s.name : _name.text,
+                                    size: 96,
+                                    photo: s.photoPath,
+                                  ),
+                                  // A camera badge says the photo
+                                  // can be changed.
+                                  Positioned(
+                                    right: -2,
+                                    bottom: -2,
+                                    child: Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: Sw.accent,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Sw.bg,
+                                          width: 3,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        Icons.photo_camera_rounded,
+                                        size: 15,
+                                        color: Sw.onAccent,
+                                      ),
                                     ),
                                   ),
-                                  if (s.photoPath != null)
-                                    TextButton(
-                                      onPressed: () {
-                                        context.act.setPhoto(null);
-                                        toast(context, 'Photo removed');
-                                      },
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: Sw.text2,
-                                      ),
-                                      child: const Text('Remove'),
-                                    ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 24),
-                            Text('Full name', style: T.small),
-                            const SizedBox(height: 8),
-                            SwField(
-                              controller: _name,
-                              errorText: _nameError,
-                              textCapitalization: TextCapitalization.words,
-                              onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Center(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextButton(
+                              onPressed: _pickPhoto,
+                              style: TextButton.styleFrom(
+                                foregroundColor: Sw.accentInk,
+                              ),
+                              child: Text(
+                                s.photoPath == null
+                                    ? 'Add a photo'
+                                    : 'Change photo',
+                              ),
                             ),
-                            const SizedBox(height: 16),
-                            Text('Mobile number', style: T.small),
-                            const SizedBox(height: 8),
-                            SwField(
-                              readOnly: true,
-                              hint: s.phone,
-                              suffix: Padding(
+                            if (s.photoPath != null)
+                              TextButton(
+                                onPressed: () {
+                                  context.act.setPhoto(null);
+                                  toast(context, 'Photo removed');
+                                },
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Sw.text2,
+                                ),
+                                child: const Text('Remove'),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Text('Full name', style: T.small),
+                      const SizedBox(height: 8),
+                      SwField(
+                        controller: _name,
+                        errorText: _nameError,
+                        textCapitalization: TextCapitalization.words,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      const SizedBox(height: 16),
+                      Text('Mobile number', style: T.small),
+                      const SizedBox(height: 8),
+                      SwField(
+                        readOnly: true,
+                        hint: s.phone,
+                        suffix: !s.phoneVerified
+                            ? null
+                            : Padding(
                                 padding: const EdgeInsets.only(right: 16),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -554,39 +565,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   ],
                                 ),
                               ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text('Email for receipts', style: T.small),
+                      const SizedBox(height: 8),
+                      SwField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        errorText: _emailError,
+                      ),
+                      const SizedBox(height: 16),
+                      Text('Birthday', style: T.small),
+                      const SizedBox(height: 8),
+                      SwField(
+                        readOnly: true,
+                        hint: _birthday == null
+                            ? 'Add it for a birthday treat'
+                            : '${_birthday!.day} ${dayMonth(_birthday!).split(' ').last} ${_birthday!.year}',
+                        icon: Icons.cake_outlined,
+                        onTap: () async {
+                          final d = await showDatePicker(
+                            context: context,
+                            initialDate: _birthday ?? DateTime(1995, 6, 15),
+                            firstDate: DateTime(1930),
+                            lastDate: DateTime.now().subtract(
+                              const Duration(days: 365 * 13),
                             ),
-                            const SizedBox(height: 16),
-                            Text('Email for receipts', style: T.small),
-                            const SizedBox(height: 8),
-                            SwField(
-                              controller: _email,
-                              keyboardType: TextInputType.emailAddress,
-                              errorText: _emailError,
-                            ),
-                            const SizedBox(height: 16),
-                            Text('Birthday', style: T.small),
-                            const SizedBox(height: 8),
-                            SwField(
-                              readOnly: true,
-                              hint: _birthday == null
-                                  ? 'Add it for a birthday treat'
-                                  : '${_birthday!.day} ${dayMonth(_birthday!).split(' ').last} ${_birthday!.year}',
-                              icon: Icons.cake_outlined,
-                              onTap: () async {
-                                final d = await showDatePicker(
-                                  context: context,
-                                  initialDate:
-                                      _birthday ?? DateTime(1995, 6, 15),
-                                  firstDate: DateTime(1930),
-                                  lastDate: DateTime.now().subtract(
-                                    const Duration(days: 365 * 13),
-                                  ),
-                                );
-                                if (d != null) setState(() => _birthday = d);
-                              },
-                            ),
-                          ],
-                        ),
+                          );
+                          if (d != null) setState(() => _birthday = d);
+                        },
                       ),
                     ],
                   ),
@@ -594,7 +601,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ],
             ),
           ),
-          BottomCta(child: SwButton('Save', onPressed: _save)),
+          BottomCta(
+            child: SwButton('Save', loading: _saving, onPressed: _save),
+          ),
         ],
       ),
     );
@@ -631,49 +640,45 @@ class NotificationSettingsScreen extends StatelessWidget {
       ),
     );
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const TopBar('Notification settings'),
-            Expanded(
-              child: ListView(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                    child: Column(
-                      children: [
-                        row(
-                          'Order updates',
-                          'Always on, so you know where your food is',
-                          true,
-                          null,
-                        ),
-                        row(
-                          'Offers and deals',
-                          'Discounts from restaurants near you',
-                          s.notifyPrefs['Offers and deals']!,
-                          (v) => context.act.setPref('Offers and deals', v),
-                        ),
-                        row(
-                          'SMS updates',
-                          'Order updates by SMS when you have no data',
-                          s.notifyPrefs['SMS updates']!,
-                          (v) => context.act.setPref('SMS updates', v),
-                        ),
-                        row(
-                          'Email receipts',
-                          'A receipt for every delivered order',
-                          s.notifyPrefs['Email receipts']!,
-                          (v) => context.act.setPref('Email receipts', v),
-                        ),
-                      ],
+      body: BarPage(
+        bar: const TopBar('Notification settings'),
+        builder: (_, _) => SafeArea(
+          top: false,
+          child: ListView(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                child: Column(
+                  children: [
+                    row(
+                      'Order updates',
+                      'Always on, so you know where your food is',
+                      true,
+                      null,
                     ),
-                  ),
-                ],
+                    row(
+                      'Offers and deals',
+                      'Discounts from restaurants near you',
+                      s.notifyPrefs['Offers and deals']!,
+                      (v) => context.act.setPref('Offers and deals', v),
+                    ),
+                    row(
+                      'SMS updates',
+                      'Order updates by SMS when you have no data',
+                      s.notifyPrefs['SMS updates']!,
+                      (v) => context.act.setPref('SMS updates', v),
+                    ),
+                    row(
+                      'Email receipts',
+                      'A receipt for every delivered order',
+                      s.notifyPrefs['Email receipts']!,
+                      (v) => context.act.setPref('Email receipts', v),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -697,43 +702,39 @@ class LegalScreen extends StatelessWidget {
       ),
     );
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const TopBar('Terms and privacy'),
-            Expanded(
-              child: ListView(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Sw.pad, 8, Sw.pad, 32),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Draft placeholder. The final terms come from DumaBuy\'s legal team.',
-                          style: T.meta,
-                        ),
-                        const SizedBox(height: 20),
-                        section(
-                          'Orders and payment',
-                          'Prices are set by each restaurant and shown in Malawi Kwacha. Delivery and service fees are shown before you pay.',
-                        ),
-                        section(
-                          'Cancellations and refunds',
-                          'You can cancel for free until the restaurant accepts. Refunds for problems with an order go to your DumaBuy wallet.',
-                        ),
-                        section(
-                          'Your data',
-                          'We use your phone number to sign you in and your address to deliver. Riders see only what they need to deliver your order.',
-                        ),
-                      ],
+      body: BarPage(
+        bar: const TopBar('Terms and privacy'),
+        builder: (_, _) => SafeArea(
+          top: false,
+          child: ListView(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sw.pad, 8, Sw.pad, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Draft placeholder. The final terms come from DumaBuy\'s legal team.',
+                      style: T.meta,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 20),
+                    section(
+                      'Orders and payment',
+                      'Prices are set by each restaurant and shown in Malawi Kwacha. Delivery and service fees are shown before you pay.',
+                    ),
+                    section(
+                      'Cancellations and refunds',
+                      'You can cancel for free until the restaurant accepts. Refunds for problems with an order go to your DumaBuy wallet.',
+                    ),
+                    section(
+                      'Your data',
+                      'We use your phone number to sign you in and your address to deliver. Riders see only what they need to deliver your order.',
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

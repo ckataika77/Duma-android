@@ -130,10 +130,12 @@ class ShellScreenState extends State<ShellScreen> {
                         : const SizedBox(width: double.infinity),
                   ),
                   Center(
-                    child: _PillNav(
-                      tab: tab,
-                      onTap: goTab,
-                      badges: [0, s.activeOrders.length, 0, 0],
+                    child: ToastClear(
+                      child: _PillNav(
+                        tab: tab,
+                        onTap: goTab,
+                        badges: [0, s.activeOrders.length, 0, 0],
+                      ),
                     ),
                   ),
                 ],

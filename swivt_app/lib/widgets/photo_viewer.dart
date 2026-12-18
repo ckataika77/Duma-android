@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/theme.dart';
+import 'art.dart';
 
 // Carried over from evens, for DumaBuy's bundled food photos.
 
@@ -95,7 +96,11 @@ HeroFlightShuttleBuilder _photoFlightShuttle(String url, double radius) =>
         borderRadius: BorderRadius.circular(radius * (1 - animation.value)),
         child: child,
       ),
-      child: Image.asset(url, fit: BoxFit.cover, gaplessPlayback: true),
+      child: Image(
+        image: photoFrom(url),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+      ),
     );
 
 class _PhotoViewer extends StatefulWidget {
@@ -397,7 +402,7 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto>
       info.dispose();
       _update(() => _size = size);
     }, onError: (_, _) => _update(() => _failed = true));
-    _stream = AssetImage(widget.url).resolve(ImageConfiguration.empty)
+    _stream = photoFrom(widget.url).resolve(ImageConfiguration.empty)
       ..addListener(_listener);
     _zoom.addListener(() {
       if (_zoomTween case final tween?) _transform.value = tween.value;
@@ -472,8 +477,8 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto>
         // both directions round to the thumbnail's corners.
         child: Hero(
           tag: widget.heroTag,
-          child: Image.asset(
-            widget.url,
+          child: Image(
+            image: photoFrom(widget.url),
             fit: BoxFit.cover,
             gaplessPlayback: true,
             semanticLabel: widget.label,

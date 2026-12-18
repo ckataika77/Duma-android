@@ -50,77 +50,86 @@ class _ChatScreenState extends State<ChatScreen> {
     final count = msgs.length + (typing ? 1 : 0);
 
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            TopBar(widget.title, subtitle: widget.subtitle),
-            if (widget.header != null) widget.header!(context),
-            Expanded(
-              child: ListView.builder(
-                reverse: true,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                itemCount: count,
-                itemBuilder: (_, i) {
-                  if (typing && i == 0) {
-                    return const _Bubble(
-                      text: 'Typing…',
-                      mine: false,
-                      faint: true,
+      body: BarPage(
+        bar: TopBar(widget.title, subtitle: widget.subtitle),
+        below: [if (widget.header != null) widget.header!(context)],
+        builder: (_, top) => SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView.builder(
+                  reverse: true,
+                  padding: EdgeInsets.fromLTRB(16, top + 12, 16, 12),
+                  itemCount: count,
+                  itemBuilder: (_, i) {
+                    if (typing && i == 0) {
+                      return const _Bubble(
+                        text: 'Typing…',
+                        mine: false,
+                        faint: true,
+                      );
+                    }
+                    final m = msgs[msgs.length - 1 - (i - (typing ? 1 : 0))];
+                    return _Bubble(
+                      text: m.text,
+                      mine: m.mine,
+                      time: clock(m.at),
                     );
-                  }
-                  final m = msgs[msgs.length - 1 - (i - (typing ? 1 : 0))];
-                  return _Bubble(text: m.text, mine: m.mine, time: clock(m.at));
-                },
+                  },
+                ),
               ),
-            ),
-            if (widget.quickReplies.isNotEmpty)
-              SizedBox(
-                height: 36,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: widget.quickReplies.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => SwChip(
-                    widget.quickReplies[i],
-                    onTap: () => _send(widget.quickReplies[i]),
+              if (widget.quickReplies.isNotEmpty)
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: widget.quickReplies.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) => SwChip(
+                      widget.quickReplies[i],
+                      onTap: () => _send(widget.quickReplies[i]),
+                    ),
+                  ),
+                ),
+              ToastClear(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: SwField(
+                          controller: _ctrl,
+                          hint: 'Message',
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: _send,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: Sw.accent,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _send(_ctrl.text),
+                          child: const SizedBox(
+                            width: 52,
+                            height: 52,
+                            child: Icon(
+                              Icons.arrow_upward_rounded,
+                              color: Sw.onAccent,
+                              semanticLabel: 'Send',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SwField(
-                      controller: _ctrl,
-                      hint: 'Message',
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: _send,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: Sw.accent,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => _send(_ctrl.text),
-                      child: const SizedBox(
-                        width: 52,
-                        height: 52,
-                        child: Icon(
-                          Icons.arrow_upward_rounded,
-                          color: Sw.onAccent,
-                          semanticLabel: 'Send',
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -230,34 +239,79 @@ class SupportScreen extends StatelessWidget {
     return Scaffold(
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          BarPage(
+            bar: const TopBar('Help'),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.only(top: top, bottom: 140),
               children: [
-                const TopBar('Help'),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 140),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 8),
-                            Text('Your tickets', style: T.heading),
-                            const SizedBox(height: 10),
-                            if (s.tickets.isEmpty)
-                              Text('No open tickets', style: T.small)
-                            else
-                              for (final t in s.tickets)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: SwCard(
-                                    onTap: () => go(
-                                      context,
-                                      TicketScreen(ticketId: t.id),
+                      const SizedBox(height: 8),
+                      Text('Your tickets', style: T.heading),
+                      const SizedBox(height: 10),
+                      if (s.tickets.isEmpty)
+                        Text('No open tickets', style: T.small)
+                      else
+                        for (final t in s.tickets)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: SwCard(
+                              onTap: () =>
+                                  go(context, TicketScreen(ticketId: t.id)),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${t.topic} · ${t.orderId}',
+                                          style: T.label,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Ticket ${t.id} · ${ago(t.at)}',
+                                          style: T.meta.fig,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  StatusPill(
+                                    t.status.label,
+                                    tone: t.status == TicketStatus.resolved
+                                        ? PillTone.done
+                                        : PillTone.neutral,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      const SizedBox(height: 24),
+                      Text('Report a problem', style: T.heading),
+                      const SizedBox(height: 4),
+                      Text('Pick the order it happened on', style: T.small),
+                      const SizedBox(height: 10),
+                      if (s.orders.isEmpty)
+                        Text('You haven\'t ordered yet', style: T.small)
+                      else
+                        SwCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            children: [
+                              for (final (i, o)
+                                  in s.orders.take(4).indexed) ...[
+                                if (i > 0) const Hairline(),
+                                InkWell(
+                                  onTap: () =>
+                                      go(context, ReportScreen(orderId: o.id)),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 14,
                                     ),
                                     child: Row(
                                       children: [
@@ -267,116 +321,55 @@ class SupportScreen extends StatelessWidget {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                '${t.topic} · ${t.orderId}',
+                                                o.restaurant.name,
                                                 style: T.label,
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                'Ticket ${t.id} · ${ago(t.at)}',
+                                                '${o.id} · ${ago(o.placedAt)}',
                                                 style: T.meta.fig,
                                               ),
                                             ],
                                           ),
                                         ),
-                                        StatusPill(
-                                          t.status.label,
-                                          tone:
-                                              t.status == TicketStatus.resolved
-                                              ? PillTone.done
-                                              : PillTone.neutral,
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 20,
+                                          color: Sw.text3,
                                         ),
                                       ],
                                     ),
                                   ),
                                 ),
-                            const SizedBox(height: 24),
-                            Text('Report a problem', style: T.heading),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Pick the order it happened on',
-                              style: T.small,
-                            ),
-                            const SizedBox(height: 10),
-                            if (s.orders.isEmpty)
-                              Text('You haven\'t ordered yet', style: T.small)
-                            else
-                              SwCard(
-                                padding: EdgeInsets.zero,
-                                child: Column(
-                                  children: [
-                                    for (final (i, o)
-                                        in s.orders.take(4).indexed) ...[
-                                      if (i > 0) const Hairline(),
-                                      InkWell(
-                                        onTap: () => go(
-                                          context,
-                                          ReportScreen(orderId: o.id),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 14,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      o.restaurant.name,
-                                                      style: T.label,
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      '${o.id} · ${ago(o.placedAt)}',
-                                                      style: T.meta.fig,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              Icon(
-                                                Icons.chevron_right_rounded,
-                                                size: 20,
-                                                color: Sw.text3,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
+                              ],
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 24),
+                      Text('Common questions', style: T.heading),
+                      const SizedBox(height: 4),
+                      Theme(
+                        data: Theme.of(
+                          context,
+                        ).copyWith(dividerColor: Colors.transparent),
+                        child: Column(
+                          children: [
+                            for (final f in faqs)
+                              ExpansionTile(
+                                tilePadding: EdgeInsets.zero,
+                                childrenPadding: const EdgeInsets.only(
+                                  bottom: 12,
                                 ),
-                              ),
-                            const SizedBox(height: 24),
-                            Text('Common questions', style: T.heading),
-                            const SizedBox(height: 4),
-                            Theme(
-                              data: Theme.of(
-                                context,
-                              ).copyWith(dividerColor: Colors.transparent),
-                              child: Column(
+                                iconColor: Sw.text2,
+                                collapsedIconColor: Sw.text3,
+                                title: Text(f.q, style: T.label.regular),
                                 children: [
-                                  for (final f in faqs)
-                                    ExpansionTile(
-                                      tilePadding: EdgeInsets.zero,
-                                      childrenPadding: const EdgeInsets.only(
-                                        bottom: 12,
-                                      ),
-                                      iconColor: Sw.text2,
-                                      collapsedIconColor: Sw.text3,
-                                      title: Text(f.q, style: T.label.regular),
-                                      children: [
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(f.a, style: T.small),
-                                        ),
-                                      ],
-                                    ),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(f.a, style: T.small),
+                                  ),
                                 ],
                               ),
-                            ),
                           ],
                         ),
                       ),
