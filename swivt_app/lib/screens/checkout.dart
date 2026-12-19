@@ -44,6 +44,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _payNumber = p?.method.mobileMoney == true ? p!.number : null;
   }
 
+  Address? _quotedFor;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final a = context.store.address;
+    if (a == null || a == _quotedFor) return;
+    _quotedFor = a;
+    context.act.refreshQuote();
+  }
+
   void _usePay(PayMethod method, [String? number]) => setState(() {
     _pay = method;
     _payNumber = method.mobileMoney ? number : null;
@@ -136,6 +147,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     if (_mode == Fulfilment.delivery && s.address == null) {
       toast(context, 'Add a delivery address first');
+      return;
+    }
+    if (_mode == Fulfilment.delivery && !s.delivers) {
+      toast(context, '${r.name} doesn’t deliver to this address');
       return;
     }
     final total = s.total(_mode);
@@ -252,6 +267,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 title: r.name,
                                 subtitle:
                                     '${r.address} · ${r.distanceKm} km away',
+                              ),
+                            if (_mode == Fulfilment.delivery && !s.delivers)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Text(
+                                  '${r.name} doesn’t deliver here. Choose '
+                                  'another address, or pick it up.',
+                                  style: T.small.tint(Sw.danger),
+                                ),
                               ),
                             const Hairline(),
                             _Line(

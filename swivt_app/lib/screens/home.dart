@@ -95,7 +95,11 @@ class _HomeScreenState extends State<HomeScreen> {
       // Another address was chosen meanwhile.
     } while (mounted && _pin != s.address?.at);
     if (!mounted) return;
-    setState(() => _loading = false);
+    setState(() {
+      _loading = false;
+      // The chosen category may have no restaurants at a new address.
+      if (!categories.any((c) => c.id == _category)) _category = null;
+    });
     if (!ok) {
       toast(context, 'We couldn\u2019t reach DumaBuy. Pull down to try again');
     }
@@ -453,7 +457,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? 'Results'
                         : _category == null
                         ? 'All restaurants'
-                        : categoryById(_category!).name,
+                        : categories
+                                  .where((c) => c.id == _category)
+                                  .firstOrNull
+                                  ?.name ??
+                              'Restaurants',
                     count: list.length,
                     top: 24,
                   ),

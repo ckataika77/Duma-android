@@ -7,15 +7,22 @@ import 'models.dart';
 typedef Json = Map<String, dynamic>;
 
 class Catalog {
-  const Catalog(this.restaurants, this.menu);
+  const Catalog(this.restaurants, this.menu, this.categories);
   final List<Restaurant> restaurants;
   final List<MenuItem> menu;
+
+  /// The cuisines those restaurants have, in the API's order.
+  final List<FoodCategory> categories;
 }
 
 /// Every restaurant that delivers to [to], with its menu. Home searches
 /// dishes and shows popular ones, so it needs every menu up front: one
 /// request each, until the API has a search of its own.
 Future<Catalog> fetchCatalog(LatLng to) async {
+  // Food still shows without its categories.
+  final cuisines = apiGet('catalog/cuisines')
+      .then((r) => r['data'] as List<dynamic>)
+      .catchError((Object _) => const <dynamic>[]);
   final cards = <Json>[];
   for (var page = 1, last = 1; page <= last; page++) {
     final reply = await apiGet('catalog/restaurants', {
@@ -50,25 +57,54 @@ Future<Catalog> fetchCatalog(LatLng to) async {
     restaurants.add(r);
     menu.addAll(items);
   }
-  return Catalog(restaurants, menu);
+  return Catalog(
+    restaurants,
+    menu,
+    categoriesFrom(await cuisines, restaurants),
+  );
 }
 
-const _categoryFor = {
-  'malawian': 'local',
-  'african': 'local',
-  'seafood': 'fish',
-  'bbq-and-grill': 'grill',
-  'burgers': 'burgers',
-  'pizza': 'pizza',
-  'chicken': 'chicken',
-  'indian': 'curry',
-  'bakery': 'bakery',
-  'cafe': 'bakery',
-  'healthy': 'healthy',
-  'vegetarian': 'healthy',
-  'noodles': 'noodles',
-  'chinese': 'noodles',
-};
+/// The `catalog/cuisines` that at least one of [restaurants] has, so none
+/// opens on an empty list.
+List<FoodCategory> categoriesFrom(
+  List<dynamic> cuisines,
+  List<Restaurant> restaurants,
+) {
+  final used = {for (final r in restaurants) ...r.categoryIds};
+  return [
+    for (final c in cuisines.cast<Json>())
+      if (used.contains(c['slug']))
+        categoryFor(c['slug'] as String, c['name'] as String),
+  ];
+}
+
+/// Asks what delivering from [r] to [to] costs now. Null when [r] has no
+/// branch to ask about.
+Future<DeliveryQuote?> fetchQuote(Restaurant r, LatLng to) async {
+  final path = r.branchPath;
+  if (path == null) return null;
+  try {
+    final reply = await apiGet('catalog/restaurants/$path/delivery-quote', {
+      'lat': to.latitude.toStringAsFixed(6),
+      'lng': to.longitude.toStringAsFixed(6),
+    });
+    return quoteFromApi(reply['data'] as Json);
+  } on ApiException catch (e) {
+    // The branch is gone, or no longer delivers.
+    if (e.status == 404 || e.code == 'channel_not_offered') {
+      return const DeliveryQuote(eligible: false);
+    }
+    rethrow;
+  }
+}
+
+DeliveryQuote quoteFromApi(Json j) => j['eligible'] != true
+    ? const DeliveryQuote(eligible: false)
+    : DeliveryQuote(
+        eligible: true,
+        fee: _kwacha(j['fee_minor']),
+        minOrder: _kwacha(j['minimum_order_minor']),
+      );
 
 String _slug(String name) => name
     .toLowerCase()
@@ -97,9 +133,7 @@ Restaurant restaurantFromApi(Json j) {
   final availability = branch['availability'] as Json;
   final cuisines = (j['cuisines'] as List).cast<Json>();
   final demo = demoRestaurants.where((r) => _slug(r.name) == slug).firstOrNull;
-  final categoryIds = {
-    for (final c in cuisines) ?_categoryFor[c['slug']],
-  }.toList();
+  final categoryIds = [for (final c in cuisines) c['slug'] as String];
   final eta = quote['estimated_minutes'] as int;
   return Restaurant(
     id: demo?.id ?? slug,
@@ -120,7 +154,7 @@ Restaurant restaurantFromApi(Json j) {
     closes: _clock(availability['closes_at']) ?? demo?.closes ?? '20:00',
     kind:
         demo?.kind ??
-        categories
+        demoCategories
             .where((c) => categoryIds.contains(c.id))
             .map((c) => c.kind)
             .firstOrNull ??
@@ -133,6 +167,7 @@ Restaurant restaurantFromApi(Json j) {
     nameFont: demo?.nameFont,
     logoBg: demo?.logoBg,
     cover: apiImage(j['cover_url'] as String?),
+    branchPath: '$slug/branches/${branch['id']}',
   );
 }
 

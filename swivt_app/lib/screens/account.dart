@@ -14,6 +14,7 @@ import 'chat.dart';
 import 'entry.dart';
 import 'inbox.dart';
 import 'payments.dart';
+import 'security.dart';
 import 'shell.dart';
 import 'wallet.dart';
 
@@ -160,6 +161,11 @@ class AccountScreen extends StatelessWidget {
         ]),
         const GroupLabel('Settings'),
         _Group([
+          _Row(
+            Icons.lock_outline_rounded,
+            'Sign-in and security',
+            onTap: () => go(context, const SecurityScreen()),
+          ),
           _Row(
             Icons.notifications_none_rounded,
             'Notifications',
@@ -348,15 +354,12 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   late final _name = TextEditingController(text: context.act.name);
-  late final _email = TextEditingController(text: context.act.email);
   late DateTime? _birthday = context.act.birthday;
   String? _nameError;
-  String? _emailError;
 
   @override
   void dispose() {
     _name.dispose();
-    _email.dispose();
     super.dispose();
   }
 
@@ -397,25 +400,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _save() async {
     final name = _name.text.trim();
-    final email = _email.text.trim();
     setState(() {
       _nameError = name.split(' ').length < 2
           ? 'Add your first and last name'
           : null;
-      _emailError =
-          email.isNotEmpty &&
-              !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
-          ? 'That email doesn\'t look right'
-          : null;
     });
-    if (_nameError != null || _emailError != null) return;
+    if (_nameError != null) return;
     setState(() => _saving = true);
     try {
-      await context.act.updateProfile(
-        name: name,
-        email: email,
-        birthday: _birthday,
-      );
+      await context.act.updateProfile(name: name, birthday: _birthday);
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -528,41 +521,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         errorText: _nameError,
                         textCapitalization: TextCapitalization.words,
                         onChanged: (_) => setState(() {}),
-                      ),
-                      const SizedBox(height: 16),
-                      Text('Mobile number', style: T.small),
-                      const SizedBox(height: 8),
-                      SwField(
-                        readOnly: true,
-                        hint: s.phone,
-                        suffix: !s.phoneVerified
-                            ? null
-                            : Padding(
-                                padding: const EdgeInsets.only(right: 16),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.check_circle_rounded,
-                                      size: 16,
-                                      color: Sw.success,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Verified',
-                                      style: T.meta.tint(Sw.success),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text('Email for receipts', style: T.small),
-                      const SizedBox(height: 8),
-                      SwField(
-                        controller: _email,
-                        keyboardType: TextInputType.emailAddress,
-                        errorText: _emailError,
                       ),
                       const SizedBox(height: 16),
                       Text('Birthday', style: T.small),

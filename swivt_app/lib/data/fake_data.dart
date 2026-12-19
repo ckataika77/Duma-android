@@ -5,15 +5,24 @@ import 'models.dart';
 // Demo content. Restaurants and menus come from the API (catalog.dart); the
 // demo ones, all known brands with a logo, are shown until it has some.
 
-const categories = <FoodCategory>[
-  FoodCategory('local', 'Malawian', Icons.rice_bowl_outlined, DishKind.nsima),
+/// What Home's category row offers: the API's cuisines that a restaurant near
+/// the customer has, or these until it has answered. An id is a cuisine's slug.
+List<FoodCategory> categories = demoCategories;
+
+const demoCategories = <FoodCategory>[
   FoodCategory(
-    'fish',
-    'Chambo & fish',
-    Icons.set_meal_outlined,
-    DishKind.chambo,
+    'malawian',
+    'Malawian',
+    Icons.rice_bowl_outlined,
+    DishKind.nsima,
   ),
-  FoodCategory('grill', 'Grill', Icons.outdoor_grill_outlined, DishKind.grill),
+  FoodCategory('seafood', 'Seafood', Icons.set_meal_outlined, DishKind.chambo),
+  FoodCategory(
+    'bbq-and-grill',
+    'BBQ and Grill',
+    Icons.outdoor_grill_outlined,
+    DishKind.grill,
+  ),
   FoodCategory(
     'burgers',
     'Burgers',
@@ -27,10 +36,10 @@ const categories = <FoodCategory>[
     Icons.kebab_dining_outlined,
     DishKind.chicken,
   ),
-  FoodCategory('curry', 'Curry', Icons.soup_kitchen_outlined, DishKind.curry),
+  FoodCategory('indian', 'Indian', Icons.soup_kitchen_outlined, DishKind.curry),
   FoodCategory(
     'bakery',
-    'Bakery & café',
+    'Bakery',
     Icons.bakery_dining_outlined,
     DishKind.bakery,
   ),
@@ -95,7 +104,7 @@ const demoRestaurants = <Restaurant>[
     opens: '09:00',
     closes: '22:00',
     kind: DishKind.chicken,
-    categoryIds: ['chicken', 'local'],
+    categoryIds: ['chicken', 'malawian'],
     seed: 9,
     logo: 'assets/kitchens/kfc.png',
   ),
@@ -152,7 +161,7 @@ const demoRestaurants = <Restaurant>[
     opens: '06:30',
     closes: '22:30',
     kind: DishKind.grill,
-    categoryIds: ['grill', 'local', 'fish'],
+    categoryIds: ['bbq-and-grill', 'malawian', 'seafood'],
     seed: 37,
     logo: 'assets/kitchens/amaryllis.png',
     logoBg: Color(0xFF1C1A22),
@@ -466,3 +475,24 @@ List<MenuItem> itemsFor(String restaurantId) =>
 
 FoodCategory categoryById(String id) =>
     categories.firstWhere((c) => c.id == id);
+
+/// The icon and photo for a cuisine, by its slug.
+FoodCategory categoryFor(String slug, String name) {
+  final like = const {
+    'african': 'malawian',
+    'cafe': 'bakery',
+    'desserts': 'bakery',
+    'vegetarian': 'healthy',
+    'vegan': 'healthy',
+    'chinese': 'noodles',
+    'italian': 'pizza',
+    'fast-food': 'burgers',
+  }[slug];
+  final known = demoCategories.where((c) => c.id == (like ?? slug)).firstOrNull;
+  return FoodCategory(
+    slug,
+    name,
+    known?.icon ?? Icons.restaurant_rounded,
+    known?.kind ?? DishKind.rice,
+  );
+}

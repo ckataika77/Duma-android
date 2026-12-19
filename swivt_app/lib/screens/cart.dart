@@ -79,6 +79,12 @@ class _CartScreenState extends State<CartScreen> {
   late final _note = TextEditingController(text: context.act.kitchenNote);
 
   @override
+  void initState() {
+    super.initState();
+    context.act.refreshQuote();
+  }
+
+  @override
   void dispose() {
     _note.dispose();
     super.dispose();
@@ -116,7 +122,7 @@ class _CartScreenState extends State<CartScreen> {
       );
     }
 
-    final short = r.minOrder - s.subtotal;
+    final short = s.minOrder - s.subtotal;
     final suggestions =
         itemsFor(r.id).where((m) => m.available && s.qtyOf(m.id) == 0).toList()
           ..sort((a, b) {
@@ -195,7 +201,7 @@ class _CartScreenState extends State<CartScreen> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '${r.name} has a ${mk(r.minOrder)} minimum. Add ${mk(short)} more',
+                                '${r.name} has a ${mk(s.minOrder)} minimum. Add ${mk(short)} more',
                                 style: T.meta.tint(Sw.danger).fig,
                               ),
                             ),

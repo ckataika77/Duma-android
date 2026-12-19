@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 
 import '../data/api.dart';
@@ -12,7 +11,9 @@ import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
 import '../widgets/map.dart';
+import '../widgets/account_fields.dart';
 import '../widgets/ui.dart';
+import 'security.dart';
 import 'shell.dart';
 
 // Splash → a short intro the first time → app. Anyone can look around and fill
@@ -705,34 +706,21 @@ class _LoginScreenState extends State<LoginScreen> {
   final _name = TextEditingController();
   final _password = TextEditingController();
   bool _creating = false;
-  bool _showPassword = false;
   bool _busy = false;
 
   /// Why the API turned the last attempt down.
   String? _failure;
 
-  String get _digits => _ctrl.text.replaceAll(RegExp(r'\D'), '');
-  bool get _prefixOk => RegExp(r'^(99|98|88|89)').hasMatch(_digits);
   bool get _valid =>
-      _digits.length == 9 &&
-      _prefixOk &&
+      phoneOk(_ctrl.text) &&
       (_creating
-          ? _name.text.trim().isNotEmpty && _passwordOk
+          ? _name.text.trim().isNotEmpty && newPasswordOk(_password.text)
           : _password.text.isNotEmpty);
-
-  /// The API's own rule for a new password.
-  bool get _passwordOk =>
-      _password.text.length >= 8 &&
-      RegExp(r'\p{L}', unicode: true).hasMatch(_password.text) &&
-      RegExp(r'\p{N}', unicode: true).hasMatch(_password.text);
-  String? get _error => _digits.length >= 2 && !_prefixOk
-      ? 'Use an Airtel (99, 98) or TNM (88, 89) number'
-      : null;
 
   Future<void> _submit() async {
     if (_busy || !_valid) return;
     final s = context.act;
-    final number = '+265$_digits';
+    final number = fullPhone(_ctrl.text);
     setState(() {
       _busy = true;
       _failure = null;
@@ -751,7 +739,43 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       return;
     }
+    if (_creating && mounted) await _verify(number);
     if (mounted) Navigator.pop(context, true);
+  }
+
+  /// Offers to verify a new customer's number, which is what lets them back
+  /// in if they forget the password. They can still do it later.
+  Future<void> _verify(String number) async {
+    const path = 'me/phone/verification';
+    try {
+      await context.act.account('POST', path);
+    } catch (e) {
+      debugPrint('No verification code sent: $e');
+      return;
+    }
+    if (!mounted) return;
+    await go<bool>(
+      context,
+      CodeScreen(
+        sentTo: number,
+        path: 'me/phone/verify',
+        resend: path,
+        canSkip: true,
+      ),
+    );
+  }
+
+  Future<void> _forgot() async {
+    final done = await go<bool>(
+      context,
+      ResetPasswordScreen(phone: _ctrl.text),
+    );
+    if (done != true || !mounted) return;
+    setState(() {
+      _password.clear();
+      _failure = null;
+    });
+    toast(context, 'Password changed. Sign in with the new one');
   }
 
   void _changed(String _) => setState(() => _failure = null);
@@ -819,54 +843,23 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            SwField(
-              controller: _ctrl,
-              hint: '99 123 4567',
-              prefix: Padding(
-                padding: const EdgeInsets.only(left: 18, right: 6),
-                child: Center(
-                  widthFactor: 1,
-                  child: Text(
-                    '+265',
-                    style: T.label.regular.fig.tint(Sw.text2),
-                  ),
-                ),
-              ),
-
-              keyboardType: TextInputType.phone,
-
-              errorText: _error,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(9),
-              ],
-              textInputAction: TextInputAction.next,
-              onChanged: _changed,
-            ),
+            PhoneField(controller: _ctrl, onChanged: _changed),
             const SizedBox(height: 12),
-            SwField(
+            PasswordField(
               controller: _password,
-              hint: 'Password',
-              obscureText: !_showPassword,
-              keyboardType: TextInputType.visiblePassword,
-              textInputAction: TextInputAction.done,
-              errorText: _creating && _password.text.isNotEmpty && !_passwordOk
-                  ? 'Use at least 8 characters, with a letter and a number'
-                  : null,
-              suffix: IconButton(
-                tooltip: _showPassword ? 'Hide password' : 'Show password',
-                onPressed: () => setState(() => _showPassword = !_showPassword),
-                icon: Icon(
-                  _showPassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 20,
-                  color: Sw.text2,
+              fresh: _creating,
+              onChanged: _changed,
+              onSubmitted: _submit,
+            ),
+            if (!_creating)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy ? null : _forgot,
+                  style: TextButton.styleFrom(foregroundColor: Sw.accentInk),
+                  child: const Text('Forgot password?'),
                 ),
               ),
-              onChanged: _changed,
-              onSubmitted: (_) => _submit(),
-            ),
             if (_failure != null) ...[
               const SizedBox(height: 12),
               Text(_failure!, style: T.small.tint(Sw.danger)),

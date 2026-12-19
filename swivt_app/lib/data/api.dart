@@ -10,21 +10,23 @@ const apiUrl = String.fromEnvironment(
 );
 
 class ApiException implements Exception {
-  const ApiException(this.status, this.message);
+  const ApiException(this.status, this.message, [this.code = '']);
 
   /// Reads the API's `{message, code, errors?}` reply. A validation failure
   /// gives its first field error, which is the part a customer can act on.
   factory ApiException.fromBody(int status, String body) {
     try {
       final j = jsonDecode(body) as Map<String, dynamic>;
+      final code = j['code'] as String? ?? '';
       final errors = j['errors'];
       if (errors is Map && errors.isNotEmpty) {
         return ApiException(
           status,
           (errors.values.first as List).first as String,
+          code,
         );
       }
-      return ApiException(status, j['message'] as String);
+      return ApiException(status, j['message'] as String, code);
     } catch (_) {
       return ApiException(status, 'Something went wrong. Please try again');
     }
@@ -32,6 +34,13 @@ class ApiException implements Exception {
 
   final int status;
   final String message;
+
+  /// The API's name for the reason, such as `invalid_code`.
+  final String code;
+
+  /// Another account already has the number or email that was sent.
+  bool get contactTaken =>
+      status == 422 && message.contains('already been taken');
 
   @override
   String toString() => 'ApiException($status): $message';

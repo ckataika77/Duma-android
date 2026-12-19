@@ -28,6 +28,20 @@ class FoodCategory {
   final DishKind kind;
 }
 
+/// What one branch asks to deliver to one address, as the API works it out.
+class DeliveryQuote {
+  const DeliveryQuote({
+    required this.eligible,
+    this.fee = 0,
+    this.minOrder = 0,
+  });
+
+  /// Whether the branch delivers to the address at all.
+  final bool eligible;
+  final int fee;
+  final int minOrder;
+}
+
 class Restaurant {
   const Restaurant({
     required this.id,
@@ -52,6 +66,7 @@ class Restaurant {
     this.logoBg,
     this.city = 'Lilongwe',
     this.cover,
+    this.branchPath,
   });
 
   final String id;
@@ -85,6 +100,10 @@ class Restaurant {
 
   /// Link to the kitchen's own photo. Null shows a stock one for [kind].
   final String? cover;
+
+  /// Where the API keeps the branch that delivers, under `catalog/restaurants/`.
+  /// Null for a bundled restaurant.
+  final String? branchPath;
 
   /// Up to two initials from the name, for when there is no logo.
   String get initials => name

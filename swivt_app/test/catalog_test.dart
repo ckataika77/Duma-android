@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swivt_app/data/api.dart';
 import 'package:swivt_app/data/catalog.dart';
+import 'package:swivt_app/data/fake_data.dart';
 
 Json card(String slug, String name, {bool open = true}) => {
   'slug': slug,
@@ -68,6 +69,40 @@ Json menuOf(List<Json> variants, {bool inWindow = true}) => {
 };
 
 void main() {
+  test('categories are the API’s cuisines that a restaurant has', () {
+    final list = categoriesFrom(
+      [
+        {'slug': 'pizza', 'name': 'Pizza'},
+        {'slug': 'seafood', 'name': 'Seafood'},
+        {'slug': 'vegan', 'name': 'Vegan'},
+      ],
+      [restaurantFromApi(card('new-place', 'New Place'))],
+    );
+    expect(list.map((c) => (c.id, c.name)), [('seafood', 'Seafood')]);
+    expect(categoryFor('brand-new', 'Brand new').name, 'Brand new');
+  });
+
+  test('a delivery quote gives the fee and minimum, or a refusal', () {
+    final q = quoteFromApi({
+      'eligible': true,
+      'reason': null,
+      'distance_m': 1100,
+      'fee_minor': 120000,
+      'minimum_order_minor': 400000,
+      'estimated_minutes': 20,
+    });
+    expect((q.eligible, q.fee, q.minOrder), (true, 1200, 4000));
+    final no = quoteFromApi({
+      'eligible': false,
+      'reason': 'outside_delivery_zones',
+      'distance_m': 90000,
+      'fee_minor': null,
+      'minimum_order_minor': null,
+      'estimated_minutes': null,
+    });
+    expect(no.eligible, isFalse);
+  });
+
   test('reads money, distance and Malawi times from a card', () {
     final r = restaurantFromApi(card('new-place', 'New Place'));
     expect(r.id, 'new-place');
@@ -75,7 +110,7 @@ void main() {
     expect(r.minOrder, 8000);
     expect(r.distanceKm, 3.4);
     expect(r.closes, '21:30');
-    expect(r.categoryIds, ['fish']);
+    expect(r.categoryIds, ['seafood']);
   });
 
   test('a closed restaurant says when it opens', () {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../utils/format.dart';
 import 'api.dart';
@@ -39,6 +40,8 @@ class AppStore extends ChangeNotifier {
   bool signedIn = false;
   String name = '';
   String phone = '';
+
+  /// The account's email, empty when it has none.
   String email = '';
   DateTime? birthday;
 
@@ -47,6 +50,10 @@ class AppStore extends ChangeNotifier {
 
   /// Whether the API has confirmed [phone] belongs to this customer.
   bool phoneVerified = false;
+  bool emailVerified = false;
+
+  /// False for someone who only ever signed in with Google.
+  bool hasPassword = true;
 
   /// The profile picture, a cropped JPEG in the app's documents folder.
   String? photoPath;
@@ -156,7 +163,6 @@ class AppStore extends ChangeNotifier {
     // These are kept on this phone only, so they must not carry over to
     // someone else's account.
     if (phone != oldPhone) {
-      email = user['email'] as String? ?? '';
       birthday = null;
       if (photoPath != null) setPhoto(null);
       favourites.clear();
@@ -179,7 +185,61 @@ class AppStore extends ChangeNotifier {
       phone = phoneFormat(number.substring(4));
     }
     phoneVerified = user['phone_verified_at'] != null;
+    email = user['email'] as String? ?? '';
+    emailVerified = user['email_verified_at'] != null;
+    hasPassword = user['has_password'] as bool? ?? true;
   }
+
+  /// Asks for something of the signed-in customer's. Throws what [apiSend]
+  /// throws, after signing out if the API has ended the session.
+  Future<Map<String, dynamic>> account(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final token = _token;
+    try {
+      return await apiSend(method, path, body: body, token: token);
+    } on ApiException catch (e) {
+      if (e.status == 401 && token != null && _token == token) signOut();
+      rethrow;
+    }
+  }
+
+  /// Confirms a [code] sent for a number or email, and keeps what changed.
+  /// Throws what [account] throws.
+  Future<void> confirmCode(String path, String code) async {
+    final reply = await account('POST', path, {'code': code});
+    _applyUser(reply['data'] as Map<String, dynamic>);
+    _saveSession();
+    notifyListeners();
+  }
+
+  /// Sends a reset code to [phoneNumber], if an account has verified it. The
+  /// API answers the same either way. Throws what [apiSend] throws.
+  Future<void> forgotPassword(String phoneNumber) => apiSend(
+    'POST',
+    'auth/password/forgot',
+    body: {'identifier': phoneNumber, 'phone_country': 'MW'},
+  );
+
+  /// Sets a new password, which signs the account out everywhere. Throws what
+  /// [apiSend] throws.
+  Future<void> resetPassword(
+    String phoneNumber,
+    String code,
+    String password,
+  ) => apiSend(
+    'POST',
+    'auth/password/reset',
+    body: {
+      'identifier': phoneNumber,
+      'phone_country': 'MW',
+      'code': code,
+      'password': password,
+      'password_confirmation': password,
+    },
+  );
 
   /// Re-reads the signed-in customer, signing out if the API has ended the
   /// session. Offline, the saved details stay.
@@ -210,6 +270,7 @@ class AppStore extends ChangeNotifier {
     }
     _token = null;
     phoneVerified = false;
+    emailVerified = false;
     signedIn = false;
     clearCart(notify: false);
     // The next person on this phone must not see any of this.
@@ -231,19 +292,13 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Saves the name to the customer's account; the API has nowhere for the
-  /// receipts email or birthday yet, so those stay on this phone. Throws what
-  /// [apiSend] throws.
-  Future<void> updateProfile({
-    required String name,
-    required String email,
-    DateTime? birthday,
-  }) async {
+  /// Saves the name to the customer's account; the API has nowhere for a
+  /// birthday yet, so that stays on this phone. Throws what [account] throws.
+  Future<void> updateProfile({required String name, DateTime? birthday}) async {
     if (_token != null && name != this.name) {
-      await apiSend('PATCH', 'me', body: {'name': name}, token: _token);
+      await account('PATCH', 'me', {'name': name});
     }
     this.name = name;
-    this.email = email;
     this.birthday = birthday;
     _saveSession();
     notifyListeners();
@@ -364,6 +419,7 @@ class AppStore extends ChangeNotifier {
       }
       restaurants = c.restaurants;
       menu = c.menu;
+      categories = c.categories;
       // The fee and minimum may differ for a new address.
       cartRestaurant =
           restaurants.where((r) => r.id == cartRestaurant?.id).firstOrNull ??
@@ -389,11 +445,48 @@ class AppStore extends ChangeNotifier {
   int qtyOf(String itemId) =>
       cart.where((l) => l.item.id == itemId).fold(0, (a, l) => a + l.qty);
 
+  /// What the API last said about delivering this cart, and what it was asked.
+  DeliveryQuote? _quote;
+  (String?, LatLng)? _quoteFor;
+
+  (String?, LatLng) get _quoteKey =>
+      (cartRestaurant?.branchPath, address?.at ?? homePin);
+
+  /// The delivery quote for this cart and address, or null until
+  /// [refreshQuote] has one. The fee from the restaurant list is used then.
+  DeliveryQuote? get quote => _quoteFor == _quoteKey ? _quote : null;
+
+  /// Whether the cart's restaurant delivers to the chosen address, as far as
+  /// is known.
+  bool get delivers => quote?.eligible ?? true;
+
+  /// Asks the API what delivering the cart costs now. Offline, what is known
+  /// stays.
+  Future<void> refreshQuote() async {
+    final r = cartRestaurant;
+    final key = _quoteKey;
+    if (r == null) return;
+    try {
+      final q = await fetchQuote(r, key.$2);
+      // Another address or restaurant was chosen meanwhile.
+      if (key != _quoteKey) return;
+      _quote = q;
+      _quoteFor = key;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Delivery quote failed: $e');
+    }
+  }
+
   int deliveryFee(Fulfilment m) {
     final r = cartRestaurant;
     if (r == null || m == Fulfilment.pickup) return 0;
-    return r.deliveryFee;
+    return delivers ? quote?.fee ?? r.deliveryFee : r.deliveryFee;
   }
+
+  /// The least the cart's restaurant takes an order for.
+  int get minOrder =>
+      (delivers ? quote?.minOrder : null) ?? cartRestaurant?.minOrder ?? 0;
 
   int discount(Fulfilment m) {
     final c = coupon;
@@ -539,13 +632,16 @@ class AppStore extends ChangeNotifier {
     if (!signedIn) {
       return const PlaceResult(error: 'Sign in to place your order');
     }
-    if (subtotal < r.minOrder) {
+    if (subtotal < minOrder) {
       return PlaceResult(
-        error: 'The minimum order at ${r.name} is ${mk(r.minOrder)}',
+        error: 'The minimum order at ${r.name} is ${mk(minOrder)}',
       );
     }
     if (mode == Fulfilment.delivery && address == null) {
       return const PlaceResult(error: 'Add a delivery address first');
+    }
+    if (mode == Fulfilment.delivery && !delivers) {
+      return PlaceResult(error: '${r.name} doesn’t deliver to this address');
     }
     if (!r.open && scheduledFor == null) {
       return PlaceResult(
