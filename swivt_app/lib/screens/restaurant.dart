@@ -799,19 +799,32 @@ class _Details extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          Row(
-            children: [
-              Icon(Icons.storefront_outlined, size: 16, color: Sw.text3),
-              const SizedBox(width: 6),
-              Text(
-                r.open
-                    ? 'Open · closes ${r.closes}'
-                    : 'Closed · opens ${r.opens}',
-                style: T.small.fig.tint(r.open ? Sw.text2 : Sw.danger),
-              ),
-              const Spacer(),
-              Text('Minimum ${mk(r.minOrder)}', style: T.small.fig),
-            ],
+          // Side by side, or one under the other when the text is large.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.storefront_outlined, size: 16, color: Sw.text3),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        r.open
+                            ? 'Open · closes ${r.closes}'
+                            : 'Closed · opens ${r.opens}',
+                        style: T.small.fig.tint(r.open ? Sw.text2 : Sw.danger),
+                      ),
+                    ),
+                  ],
+                ),
+                Text('Minimum ${mk(r.minOrder)}', style: T.small.fig),
+              ],
+            ),
           ),
           if (!r.open) ...[
             const SizedBox(height: 14),

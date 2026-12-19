@@ -118,6 +118,15 @@ class Sw {
   static Color get glass => _p.ink.withValues(alpha: isDark ? 0.06 : 0.05);
   static Color get scrim => bg.withValues(alpha: 0.6);
 
+  /// A soft drop shadow, for cards that should lift off the page.
+  static List<BoxShadow> get lift => [
+    BoxShadow(
+      color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.14),
+      blurRadius: 16,
+      offset: const Offset(0, 6),
+    ),
+  ];
+
   // Motion.
   static const ease = Curves.easeInOutCubic;
   static const fast = Duration(milliseconds: 200);

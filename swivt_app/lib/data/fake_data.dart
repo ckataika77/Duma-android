@@ -195,6 +195,21 @@ MenuItem _i(
 );
 
 final demoMenu = <MenuItem>[
+  // Every one of them sells pizza.
+  for (final r in const ['r4', 'r6', 'r8', 'r11', 'r12'])
+    _i(
+      'pizza-$r',
+      r,
+      'Pizza',
+      'Margherita',
+      'Tomato, mozzarella and basil.',
+      8500,
+      DishKind.pizza,
+      veg: true,
+      allergens: ['gluten', 'dairy'],
+      sizes: [Option('Medium'), Option('Large', 4000)],
+    ),
+
   // Steers
   _i(
     'm30',

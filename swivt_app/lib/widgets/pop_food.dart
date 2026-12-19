@@ -1,9 +1,12 @@
+import 'dart:ui' show ImageFilter, TileMode;
+
 import 'package:flutter/material.dart';
 
 import '../data/models.dart';
+import '../theme/theme.dart';
 
 // Food cut out of its background, drawn bigger than the card it sits on so
-// it spills over the top edge. Used on promo cards (Home, Offers).
+// it spills over the top edge. Used on Home's promo cards.
 
 /// The cutout for a kitchen's kind of food, or the next in turn.
 String popFoodFor(DishKind? kind, int i) => switch (kind) {
@@ -13,6 +16,10 @@ String popFoodFor(DishKind? kind, int i) => switch (kind) {
   DishKind.pizza => 'assets/pop/pizza_drip.webp',
   _ => _rest[i % _rest.length],
 };
+
+/// What the food floats over: DumaBuy orange, and a warm yellow. Both carry
+/// black text.
+const popColors = [Sw.accent, Color(0xFFFFC23D)];
 
 const _rest = [
   'assets/pop/cheeseburger.webp',
@@ -59,17 +66,40 @@ class _PopFoodState extends State<PopFood> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final image = Image.asset(
+    Widget picture([Color? tint]) => Image.asset(
       widget.asset,
       fit: BoxFit.contain,
       cacheWidth: 720,
+      color: tint,
       // A missing file leaves the card plain rather than showing an error.
       errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    );
+    // The food over its own blurred outline, as soft as a KitchenLogo's
+    // shadow. The boundary keeps the blur from being redrawn on every bob.
+    final food = RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          Transform.translate(
+            offset: const Offset(0, 6),
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 8,
+                sigmaY: 8,
+                tileMode: TileMode.decal,
+              ),
+              child: picture(Colors.black.withValues(alpha: 0.28)),
+            ),
+          ),
+          picture(),
+        ],
+      ),
     );
     return ExcludeSemantics(
       child: AnimatedBuilder(
         animation: _c,
-        child: image,
+        child: food,
         builder: (_, child) {
           final t = Curves.easeInOutSine.transform(_c.value);
           return Transform.translate(

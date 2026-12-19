@@ -6,6 +6,7 @@ import '../data/store.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
+import '../widgets/ticket.dart';
 import '../widgets/ui.dart';
 import 'checkout.dart';
 import 'entry.dart';
@@ -545,45 +546,11 @@ class _CouponsScreenState extends State<CouponsScreen> {
             itemBuilder: (_, i) {
               final c = s.coupons[i];
               final short = c.minSpend - s.subtotal;
-              final status = c.expired
-                  ? 'Ended ${dayMonth(c.expires)}'
-                  : short > 0
-                  ? 'Add ${mk(short)} more to use'
-                  : 'Ready to use';
-              return Opacity(
-                opacity: c.expired ? 0.5 : 1,
-                child: SwCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: Text(c.code, style: T.label.fig)),
-                          Text(
-                            status,
-                            style: T.meta.fig.tint(
-                              !c.expired && short <= 0 ? Sw.success : Sw.text3,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(c.title, style: T.small.tint(Sw.text)),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Minimum ${mk(c.minSpend)} · ends ${dayMonth(c.expires)}',
-                        style: T.meta.fig,
-                      ),
-                      const SizedBox(height: 12),
-                      SwButton(
-                        'Use this code',
-                        kind: BtnKind.secondary,
-                        compact: true,
-                        onPressed: c.expired ? null : () => _apply(c.code),
-                      ),
-                    ],
-                  ),
-                ),
+              return CouponTicket(
+                c,
+                action: 'Use',
+                short: short,
+                onTap: c.expired || short > 0 ? null : () => _apply(c.code),
               );
             },
           ),

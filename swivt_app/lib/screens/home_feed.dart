@@ -78,6 +78,8 @@ class _PromoCarouselState extends State<PromoCarousel> {
             },
             child: PageView.builder(
               controller: _pages,
+              // Lets the cards' shadows fall below them.
+              clipBehavior: Clip.none,
               padEnds: false,
               itemCount: promos.length,
               onPageChanged: (i) => setState(() => _page = i),
@@ -117,14 +119,18 @@ class _PromoCarouselState extends State<PromoCarousel> {
 }
 
 class _Promo {
-  const _Promo(this.tag, this.kitchen, this.line);
+  const _Promo(this.tag, this.kitchen, this.line, {this.food});
   final String tag;
   final Restaurant kitchen;
   final String line;
+
+  /// The food to show, when it isn't what the kitchen is known for.
+  final DishKind? food;
 }
 
-/// The open restaurants that are nearest, quickest and cheapest to deliver.
-/// One that wins twice shows once, so there may be fewer than three.
+/// The open restaurants that are nearest, quickest and cheapest to deliver,
+/// then the nearest for burgers, and for pizza. Each restaurant shows once, so
+/// there may be fewer than five.
 List<_Promo> _promos() {
   final open = restaurants.where((r) => r.open).toList();
   if (open.isEmpty) return const [];
@@ -133,9 +139,12 @@ List<_Promo> _promos() {
   final near = least((r) => r.distanceKm);
   final quick = least((r) => r.etaMin);
   final cheap = least((r) => r.deliveryFee);
+  String away(Restaurant r) => '${r.distanceKm.toStringAsFixed(1)} km away';
+  final burgers = open.where((r) => r.kind == DishKind.burger).toList()
+    ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
   final seen = <String>{};
-  return [
-    _Promo('Nearest', near, '${near.distanceKm.toStringAsFixed(1)} km away'),
+  final promos = [
+    _Promo('Nearest', near, away(near)),
     _Promo('Quickest', quick, 'In ${quick.eta}'),
     _Promo(
       'Lowest fee',
@@ -144,15 +153,24 @@ List<_Promo> _promos() {
           ? 'Free delivery'
           : 'Delivery ${mk(cheap.deliveryFee)}',
     ),
+    for (final r in burgers.take(1)) _Promo('Burgers', r, away(r)),
   ].where((p) => seen.add(p.kitchen.id)).toList();
+  final pizza = {
+    for (final m in menu)
+      if (m.kind == DishKind.pizza && m.available) m.restaurantId,
+  };
+  final pizzerias =
+      open.where((r) => pizza.contains(r.id) && !seen.contains(r.id)).toList()
+        ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+  return [
+    ...promos,
+    for (final r in pizzerias.take(1))
+      _Promo('Pizza', r, away(r), food: DishKind.pizza),
+  ];
 }
 
 /// How far the food rises above the top of a promo card.
 const _popRise = 34.0;
-
-/// Card colours, in turn: DumaBuy orange, then a warm yellow. Both carry
-/// black text.
-const _promoColors = [Sw.accent, Color(0xFFFFC23D)];
 
 class _PromoSlide extends StatelessWidget {
   const _PromoSlide(this.p, {required this.index});
@@ -180,8 +198,9 @@ class _PromoSlide extends StatelessWidget {
                   top: _popRise,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: _promoColors[index % _promoColors.length],
+                      color: popColors[index % popColors.length],
                       borderRadius: BorderRadius.circular(Sw.rCard),
+                      boxShadow: Sw.lift,
                     ),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 16, 0, 16),
@@ -191,23 +210,33 @@ class _PromoSlide extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: ink,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                p.tag,
-                                style: T.meta.fig.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.4,
+                            Row(
+                              spacing: 8,
+                              children: [
+                                KitchenLogo(p.kitchen, size: 42, ring: 2),
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: ink,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      p.tag,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: T.meta.fig.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.4,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
                             const SizedBox(height: 8),
                             FittedBox(
@@ -225,14 +254,6 @@ class _PromoSlide extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 3),
-                            Text(
-                              p.kitchen.cuisine,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: T.meta.fig.tint(
-                                ink.withValues(alpha: 0.7),
-                              ),
-                            ),
                             Text(
                               p.line,
                               maxLines: 1,
@@ -276,7 +297,7 @@ class _PromoSlide extends StatelessWidget {
                   right: -10,
                   width: box.maxWidth * 0.48,
                   child: PopFood(
-                    popFoodFor(p.kitchen.kind, index),
+                    popFoodFor(p.food ?? p.kitchen.kind, index),
                     phase: index * 0.37,
                   ),
                 ),
@@ -287,35 +308,6 @@ class _PromoSlide extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A promo code set like a keycap, so it reads as something you type.
-class CodeCap extends StatelessWidget {
-  const CodeCap(this.code, {super.key});
-  final String code;
-  @override
-  // Frosted orange glass: what's behind shows through, blurred.
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(8),
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: Sw.accent.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          code,
-          style: T.meta.fig.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.4,
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 // ───────────────────────────────────────────────────────────── Quick picks
@@ -872,6 +864,7 @@ class BrandRow extends StatelessWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
+      clipBehavior: Clip.none,
       child: Row(
         spacing: 12,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -907,6 +900,7 @@ class _BrandCard extends StatelessWidget {
                     color: r.logoBg ?? Colors.white,
                     borderRadius: BorderRadius.circular(Sw.rCard - 6),
                     border: Border.all(color: Sw.line),
+                    boxShadow: Sw.lift,
                   ),
                   child: Image(image: photoFrom(r.logo!), fit: BoxFit.contain),
                 ),
