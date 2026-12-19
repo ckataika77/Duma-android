@@ -19,6 +19,14 @@ void main() {
     expect(tripFor(areaFortySeven).kitchen, kitchenPin);
   });
 
+  test('uses the real kitchen when the restaurant has a location', () {
+    const areaFortySeven = LatLng(-13.9588, 33.7548);
+    const areaThree = LatLng(-13.9833, 33.7741);
+    final t = tripFor(areaFortySeven, areaThree);
+    expect(t.kitchen, areaThree);
+    expect(t.home, areaFortySeven);
+  });
+
   test('puts the kitchen near an address in another city', () {
     const blantyre = LatLng(-15.8108, 35.0139);
     final t = tripFor(blantyre);

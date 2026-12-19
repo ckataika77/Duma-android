@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:swivt_app/data/api.dart';
 import 'package:swivt_app/data/catalog.dart';
 import 'package:swivt_app/data/fake_data.dart';
@@ -69,6 +70,19 @@ Json menuOf(List<Json> variants, {bool inWindow = true}) => {
 };
 
 void main() {
+  test('a restaurant takes its branch location, as a number or as text', () {
+    Json at(Object? lat, Object? lng) {
+      final c = card('kips', 'Kips');
+      (c['best_branch'] as Json).addAll({'latitude': lat, 'longitude': lng});
+      return c;
+    }
+
+    const spot = LatLng(-13.9833, 33.7741);
+    expect(restaurantFromApi(at(-13.9833, 33.7741)).at, spot);
+    expect(restaurantFromApi(at('-13.9833', '33.7741')).at, spot);
+    expect(restaurantFromApi(at(null, null)).at, isNull);
+  });
+
   test('categories are the API’s cuisines that a restaurant has', () {
     final list = categoriesFrom(
       [

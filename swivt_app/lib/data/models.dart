@@ -67,6 +67,7 @@ class Restaurant {
     this.city = 'Lilongwe',
     this.cover,
     this.branchPath,
+    this.at,
   });
 
   final String id;
@@ -104,6 +105,10 @@ class Restaurant {
   /// Where the API keeps the branch that delivers, under `catalog/restaurants/`.
   /// Null for a bundled restaurant.
   final String? branchPath;
+
+  /// Where the kitchen is. Null for a bundled restaurant, or a branch without
+  /// a location.
+  final LatLng? at;
 
   /// Up to two initials from the name, for when there is no logo.
   String get initials => name

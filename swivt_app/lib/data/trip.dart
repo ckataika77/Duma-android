@@ -17,13 +17,17 @@ class Trip {
   final LatLng home;
 }
 
-/// The demo restaurants have no real locations yet, so the kitchen is the
-/// City Centre one when the address is in Lilongwe and otherwise a short ride
-/// from the door, so a trip anywhere in Malawi looks believable.
-Trip tripFor(LatLng home) {
-  final kitchen = distanceKm(home, kitchenPin) < 25
-      ? kitchenPin
-      : LatLng(home.latitude - 0.012, home.longitude + 0.018);
+/// The trip from the restaurant at [from] to [home].
+///
+/// Bundled restaurants have no location. Theirs is the City Centre kitchen
+/// when the address is in Lilongwe and otherwise a short ride from the door.
+/// The rider's start is made up until the API sends real rider positions.
+Trip tripFor(LatLng home, [LatLng? from]) {
+  final kitchen =
+      from ??
+      (distanceKm(home, kitchenPin) < 25
+          ? kitchenPin
+          : LatLng(home.latitude - 0.012, home.longitude + 0.018));
   final riderStart = LatLng(
     kitchen.latitude - 0.004,
     kitchen.longitude + 0.006,

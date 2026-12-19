@@ -229,6 +229,7 @@ class OrderScreen extends StatelessWidget {
             child: MapArt(
               progress: riderMoving ? o.riderProgress : 0,
               home: o.address?.at,
+              kitchen: o.restaurant.at,
               topInset: top + 130,
               bottomInset: h * sheetAt - 24,
             ),
@@ -806,7 +807,7 @@ class _StatusCard extends StatelessWidget {
 /// Riding time, by road, from the kitchen to [o]'s door: a guess from the
 /// straight line until the rider sends real positions.
 double _rideMinutes(Order o) {
-  final t = tripFor(o.address?.at ?? homePin);
+  final t = tripFor(o.address?.at ?? homePin, o.restaurant.at);
   return distanceKm(t.kitchen, t.home) * 1.35 / 22 * 60;
 }
 
@@ -878,7 +879,7 @@ class _EtaPill extends StatelessWidget {
   }
 
   static String _kmLeft(Order o) {
-    final t = tripFor(o.address?.at ?? homePin);
+    final t = tripFor(o.address?.at ?? homePin, o.restaurant.at);
     final km = distanceKm(t.kitchen, t.home) * 1.35 * (1 - o.riderProgress);
     return km < 1
         ? '${(km * 1000 / 50).round() * 50} m'

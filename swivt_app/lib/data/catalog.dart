@@ -113,6 +113,12 @@ String _slug(String name) => name
 
 int _kwacha(Object? minor) => ((minor as int) / 100).round();
 
+/// The API may send a coordinate as a number or as text.
+LatLng? _point(Object? lat, Object? lng) {
+  final y = double.tryParse('$lat'), x = double.tryParse('$lng');
+  return y == null || x == null ? null : LatLng(y, x);
+}
+
 /// Malawi is two hours ahead of UTC all year.
 String? _clock(String? iso) => iso == null
     ? null
@@ -168,6 +174,7 @@ Restaurant restaurantFromApi(Json j) {
     logoBg: demo?.logoBg,
     cover: apiImage(j['cover_url'] as String?),
     branchPath: '$slug/branches/${branch['id']}',
+    at: _point(branch['latitude'], branch['longitude']),
   );
 }
 

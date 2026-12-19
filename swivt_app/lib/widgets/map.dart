@@ -28,6 +28,7 @@ class MapArt extends StatelessWidget {
     this.progress,
     this.height,
     this.home,
+    this.kitchen,
     this.pinOnly = false,
     this.pickupLeg = false,
     this.interactive = true,
@@ -38,6 +39,9 @@ class MapArt extends StatelessWidget {
   final double? progress;
   final double? height;
   final LatLng? home;
+
+  /// Where the restaurant is; null when that isn't known.
+  final LatLng? kitchen;
   final bool pinOnly;
   final bool pickupLeg;
   final bool interactive;
@@ -60,7 +64,7 @@ class MapArt extends StatelessWidget {
         // long keeps the bike moving without a pause between steps.
         duration: const Duration(seconds: 1),
         builder: (context, p, _) => _SwMap(
-          trip: tripFor(home),
+          trip: tripFor(home, kitchen),
           progress: progress == null ? null : p,
           pinOnly: pinOnly,
           pickupLeg: pickupLeg,
@@ -155,7 +159,8 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
   void didUpdateWidget(_SwMap old) {
     super.didUpdateWidget(old);
     _loadIcons();
-    if (old.trip.home != widget.trip.home) {
+    if (old.trip.home != widget.trip.home ||
+        old.trip.kitchen != widget.trip.kitchen) {
       _touched = false;
       _route();
     } else if (old.pickupLeg != widget.pickupLeg ||
@@ -174,7 +179,11 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
       roadBetween(t.riderStart, t.kitchen),
       roadBetween(t.kitchen, t.home),
     ]);
-    if (!mounted || widget.trip.home != t.home) return;
+    if (!mounted ||
+        widget.trip.home != t.home ||
+        widget.trip.kitchen != t.kitchen) {
+      return;
+    }
     setState(() {
       _toKitchen = roads[0];
       _toHome = roads[1];
