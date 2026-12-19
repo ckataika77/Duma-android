@@ -86,9 +86,9 @@ void main() {
   });
 
   test('a demo restaurant keeps its id and rating', () {
-    final r = restaurantFromApi(card('chambo-co', 'Chambo & Co.'));
-    expect(r.id, 'r2');
-    expect(r.rating, 4.6);
+    final r = restaurantFromApi(card('kfc', 'KFC'));
+    expect(r.id, 'r6');
+    expect(r.rating, 4.3);
   });
 
   test('prices sizes on top of the cheapest one in stock', () {

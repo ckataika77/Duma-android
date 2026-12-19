@@ -350,7 +350,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       0 => Stack(
         fit: StackFit.expand,
         children: [
-          const PlateArt(kind: DishKind.nsima, seed: 1),
+          const PlateArt(kind: DishKind.chicken, seed: 1),
           Positioned(
             left: 12,
             right: 12,
@@ -367,9 +367,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Mphika Kitchen', style: T.label),
+                        Text('KFC', style: T.label),
                         Text(
-                          'Malawian · 25–35 min · MK 1,500',
+                          'Chicken · 20–30 min · MK 1,200',
                           style: T.meta.fig,
                         ),
                       ],
@@ -377,7 +377,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   ),
                   Icon(Icons.star_rounded, size: 14, color: Sw.star),
                   const SizedBox(width: 3),
-                  Text('4.7', style: T.small.tint(Sw.text)),
+                  Text('4.3', style: T.small.tint(Sw.text)),
                 ],
               ),
             ),

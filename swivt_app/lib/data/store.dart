@@ -321,14 +321,14 @@ class AppStore extends ChangeNotifier {
   }
 
   // ───────────────────────── Favourites and search
-  final favourites = <String>{'r1', 'r8'};
+  final favourites = <String>{'r6', 'r8'};
   bool isFavourite(String id) => favourites.contains(id);
   void toggleFavourite(String id) {
     favourites.contains(id) ? favourites.remove(id) : favourites.add(id);
     notifyListeners();
   }
 
-  final recentSearches = <String>['nsima', 'chambo', 'pizza'];
+  final recentSearches = <String>['chicken', 'chambo', 'burger'];
   void addRecent(String q) {
     final v = q.trim().toLowerCase();
     if (v.isEmpty) return;
@@ -351,6 +351,11 @@ class AppStore extends ChangeNotifier {
   Future<bool> refreshCatalog() async {
     try {
       final c = await fetchCatalog(address?.at ?? homePin);
+      // The hosted API has no restaurants yet. Until it first sends some, the
+      // bundled brands stay; after that, none means none deliver here.
+      if (c.restaurants.isEmpty && identical(restaurants, demoRestaurants)) {
+        return true;
+      }
       restaurants = c.restaurants;
       menu = c.menu;
       // The fee and minimum may differ for a new address.
@@ -696,7 +701,7 @@ class AppStore extends ChangeNotifier {
     }
 
     orders.addAll([
-      past('r1', [('m1', 2), ('m7', 2)], 3),
+      past('r6', [('m50', 2), ('m53', 2)], 3),
       past('r4', [('m30', 1), ('m33', 1), ('m34', 1)], 8, rating: 4),
       past('r8', [('m73', 2), ('m70', 2)], 12, rating: 5),
     ]);
@@ -730,8 +735,8 @@ class AppStore extends ChangeNotifier {
     pointsTx.addAll([
       WalletTx(
         'Order SW-47139',
-        'Mphika Kitchen',
-        170,
+        'KFC',
+        160,
         now.subtract(const Duration(days: 3)),
       ),
       WalletTx(
@@ -762,7 +767,7 @@ class AppStore extends ChangeNotifier {
       ),
       AppNotification(
         title: 'New in Area 47',
-        body: 'Night Market Noodles now delivers to you',
+        body: 'Kips now delivers to you',
         at: now.subtract(const Duration(days: 1)),
         icon: Icons.storefront_outlined,
       ),

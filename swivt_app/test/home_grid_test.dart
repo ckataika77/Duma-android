@@ -4,6 +4,18 @@ import 'package:swivt_app/screens/home_feed.dart';
 import 'package:swivt_app/widgets/art.dart';
 
 void main() {
+  test('only known brands are bundled, each with dishes', () {
+    expect(
+      {for (final r in demoRestaurants) r.name},
+      {'KFC', 'Steers', 'Starbucks', 'Kips', 'Amaryllis Hotel'},
+    );
+    expect(demoRestaurants.every((r) => r.logo != null), isTrue);
+    expect(
+      {for (final m in demoMenu) m.restaurantId},
+      {for (final r in demoRestaurants) r.id},
+    );
+  });
+
   final brands = restaurants.where((r) => r.logo != null).toList();
 
   test('dishes come only from the given kitchens, without repeats', () {

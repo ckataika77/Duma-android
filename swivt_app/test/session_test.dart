@@ -68,6 +68,9 @@ void main() {
         throwsA(isA<ApiException>()),
       );
     },
-    skip: !const bool.fromEnvironment('SESSION_TEST'),
+    // The default server is the live one, so it never runs without a named one.
+    skip:
+        !const bool.fromEnvironment('SESSION_TEST') ||
+        !const bool.hasEnvironment('API_URL'),
   );
 }

@@ -174,39 +174,23 @@ class _PromoSlide extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              spacing: 8,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: ink,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    c.code,
-                                    style: T.meta.fig.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 0.4,
-                                    ),
-                                  ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: ink,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                c.code,
+                                style: T.meta.fig.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.4,
                                 ),
-                                Flexible(
-                                  child: Text(
-                                    ends,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: T.meta.fig.copyWith(
-                                      color: ink,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                             const SizedBox(height: 8),
                             FittedBox(
@@ -230,6 +214,16 @@ class _PromoSlide extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: T.meta.fig.tint(
                                 ink.withValues(alpha: 0.7),
+                              ),
+                            ),
+                            // On its own line, so it fits however long the code is.
+                            Text(
+                              ends,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: T.meta.fig.copyWith(
+                                color: ink,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             const Spacer(),
