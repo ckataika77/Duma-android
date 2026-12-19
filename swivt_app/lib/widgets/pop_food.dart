@@ -5,13 +5,12 @@ import '../data/models.dart';
 // Food cut out of its background, drawn bigger than the card it sits on so
 // it spills over the top edge. Used on promo cards (Home, Offers).
 
-/// The cutout for a promo. Fixed picks for the known codes, then the rest in
-/// turn so two cards side by side never share a picture.
-String popFoodFor(Coupon c, int i) => switch (c.code) {
-  'DUMA20' => 'assets/pop/burger.webp',
-  'FREEDEL' => 'assets/pop/chicken_bucket.webp',
-  'LUNCH1500' => 'assets/pop/pizza_drip.webp',
-  'WELCOME50' => 'assets/pop/breakfast_bowl.webp',
+/// The cutout for a kitchen's kind of food, or the next in turn.
+String popFoodFor(DishKind? kind, int i) => switch (kind) {
+  DishKind.burger => 'assets/pop/burger.webp',
+  DishKind.chicken => 'assets/pop/chicken_bucket.webp',
+  DishKind.bakery || DishKind.drink => 'assets/pop/breakfast_bowl.webp',
+  DishKind.pizza => 'assets/pop/pizza_drip.webp',
   _ => _rest[i % _rest.length],
 };
 

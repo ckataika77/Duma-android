@@ -95,6 +95,8 @@ class WalletScreen extends StatelessWidget {
                     const SizedBox(height: 28),
                     Text('Activity', style: T.heading),
                     const SizedBox(height: 4),
+                    if (s.walletTx.isEmpty)
+                      Text('Nothing here yet', style: T.small),
                     for (final t in s.walletTx) _TxRow(t, money: true),
                   ],
                 ),
@@ -288,93 +290,12 @@ class LoyaltyScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     InfoRow('Every MK 100 on delivered orders', '1 point'),
                     InfoRow('A review with a rating', '20 points'),
-                    InfoRow('A friend\'s first order', '200 points'),
                     const SizedBox(height: 28),
                     Text('History', style: T.heading),
                     const SizedBox(height: 4),
+                    if (s.pointsTx.isEmpty)
+                      Text('Nothing here yet', style: T.small),
                     for (final t in s.pointsTx) _TxRow(t, money: false),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class ReferScreen extends StatelessWidget {
-  const ReferScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.store;
-    return Scaffold(
-      body: BarPage(
-        bar: const TopBar('Invite friends'),
-        builder: (_, top) => SafeArea(
-          top: false,
-          child: ListView(
-            padding: EdgeInsets.only(top: top, bottom: 32),
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 8),
-                    Text('You both get MK 2,000', style: T.display),
-                    const SizedBox(height: 8),
-                    Text(
-                      'When a friend signs up with your code and their first order is delivered, you each get MK 2,000 in your wallet.',
-                      style: T.body,
-                    ),
-                    const SizedBox(height: 24),
-                    SwCard(
-                      padding: const EdgeInsets.all(20),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Your code', style: T.meta),
-                                const SizedBox(height: 4),
-                                Text(s.referralCode, style: T.title.fig),
-                              ],
-                            ),
-                          ),
-                          SwButton(
-                            'Copy',
-                            kind: BtnKind.secondary,
-                            compact: true,
-                            expand: false,
-                            icon: Icons.copy_rounded,
-                            onPressed: () {
-                              Clipboard.setData(
-                                ClipboardData(text: s.referralCode),
-                              );
-                              toast(context, 'Code copied');
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SwButton(
-                      'Share invite',
-                      icon: Icons.ios_share_rounded,
-                      onPressed: () => toast(
-                        context,
-                        'Sharing opens WhatsApp and SMS in the full version',
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    Text('So far', style: T.heading),
-                    const SizedBox(height: 8),
-                    InfoRow('Friends who joined', '1'),
-                    InfoRow('Earned', mk(2000)),
                   ],
                 ),
               ),

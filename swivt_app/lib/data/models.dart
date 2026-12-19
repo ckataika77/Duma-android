@@ -35,8 +35,6 @@ class Restaurant {
     required this.cuisine,
     required this.area,
     required this.about,
-    required this.rating,
-    required this.reviewCount,
     required this.etaMin,
     required this.etaMax,
     required this.deliveryFee,
@@ -48,11 +46,7 @@ class Restaurant {
     required this.categoryIds,
     required this.seed,
     this.open = true,
-    this.verified = true,
-    this.hygiene = 'A',
-    this.verifiedOn = '14 Aug 2026',
-    this.isNew = false,
-    this.phone = '+265 99 840 1120',
+    this.phone = '',
     this.logo,
     this.nameFont,
     this.logoBg,
@@ -65,8 +59,6 @@ class Restaurant {
   final String cuisine;
   final String area;
   final String about;
-  final double rating;
-  final int reviewCount;
   final int etaMin;
   final int etaMax;
   final int deliveryFee;
@@ -78,10 +70,6 @@ class Restaurant {
   final List<String> categoryIds;
   final int seed;
   final bool open;
-  final bool verified;
-  final String hygiene;
-  final String verifiedOn;
-  final bool isNew;
   final String phone;
 
   /// The kitchen's logo, an asset path or a link. Null shows its initials instead.
@@ -97,9 +85,6 @@ class Restaurant {
 
   /// Link to the kitchen's own photo. Null shows a stock one for [kind].
   final String? cover;
-
-  /// 0 is not rated yet.
-  String get ratingLabel => rating == 0 ? 'New' : rating.toStringAsFixed(1);
 
   /// Up to two initials from the name, for when there is no logo.
   String get initials => name
@@ -217,6 +202,27 @@ class Address {
   /// The pin the user placed.
   final LatLng? at;
 
+  factory Address.fromJson(Map<String, dynamic> j) => Address(
+    id: j['id'] as String,
+    label: j['label'] as String,
+    line: j['line'] as String,
+    area: j['area'] as String,
+    note: j['note'] as String,
+    at: j['lat'] == null
+        ? null
+        : LatLng(j['lat'] as double, j['lng'] as double),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+    'line': line,
+    'area': area,
+    'note': note,
+    'lat': at?.latitude,
+    'lng': at?.longitude,
+  };
+
   /// The place as the user sees it: the spot's name or road from the map,
   /// and its area. Plot and gate details live in [note], for the rider.
   // "Pinned location" was saved by older builds when no street was found.
@@ -250,20 +256,18 @@ class Coupon {
 
 enum Fulfilment { delivery, pickup }
 
-enum PayMethod { airtel, mpamba, card, wallet, cash }
+enum PayMethod { airtel, mpamba, wallet, cash }
 
 extension PayMethodX on PayMethod {
   String get label => switch (this) {
     PayMethod.airtel => 'Airtel Money',
     PayMethod.mpamba => 'TNM Mpamba',
-    PayMethod.card => 'Visa •••• 4021',
     PayMethod.wallet => 'DumaBuy wallet',
     PayMethod.cash => 'Cash',
   };
 
   IconData get icon => switch (this) {
     PayMethod.airtel || PayMethod.mpamba => Icons.phone_iphone_rounded,
-    PayMethod.card => Icons.credit_card_rounded,
     PayMethod.wallet => Icons.account_balance_wallet_outlined,
     PayMethod.cash => Icons.payments_outlined,
   };
@@ -271,9 +275,8 @@ extension PayMethodX on PayMethod {
   bool get mobileMoney => this == PayMethod.airtel || this == PayMethod.mpamba;
 }
 
-/// A payment method the customer keeps on file: a mobile money number
-/// (Airtel or Mpamba) or a card. The wallet and cash are always available,
-/// so they are never saved.
+/// A mobile money number (Airtel or Mpamba) the customer keeps on file. The
+/// wallet and cash are always available, so they are never saved.
 class SavedPay {
   const SavedPay({
     required this.id,
@@ -282,12 +285,10 @@ class SavedPay {
   });
   final String id;
   final PayMethod method;
-
-  /// The full mobile number, or a card's last four digits.
   final String number;
 
-  String get title => method == PayMethod.card ? 'Visa' : method.label;
-  String get detail => method == PayMethod.card ? '•••• $number' : number;
+  String get title => method.label;
+  String get detail => number;
 }
 
 enum OrderStatus {
@@ -308,20 +309,11 @@ extension OrderStatusX on OrderStatus {
 }
 
 class Rider {
-  const Rider(
-    this.name,
-    this.vehicle,
-    this.plate,
-    this.phone,
-    this.rating,
-    this.trips,
-  );
+  const Rider(this.name, this.vehicle, this.plate, this.phone);
   final String name;
   final String vehicle;
   final String plate;
   final String phone;
-  final double rating;
-  final int trips;
 
   String get first => name.split(' ').first;
 }

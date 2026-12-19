@@ -1,4 +1,3 @@
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:flutter/material.dart';
 
 import 'models.dart';
@@ -70,8 +69,6 @@ const demoRestaurants = <Restaurant>[
     cuisine: 'Burgers',
     area: 'City Centre',
     about: 'Flame-grilled burgers, ribs and chips, made to order.',
-    rating: 4.4,
-    reviewCount: 412,
     etaMin: 20,
     etaMax: 30,
     deliveryFee: 1500,
@@ -90,8 +87,6 @@ const demoRestaurants = <Restaurant>[
     cuisine: 'Chicken',
     area: 'Area 18',
     about: 'Fried chicken buckets, burgers and chips.',
-    rating: 4.3,
-    reviewCount: 527,
     etaMin: 20,
     etaMax: 30,
     deliveryFee: 1200,
@@ -110,8 +105,6 @@ const demoRestaurants = <Restaurant>[
     cuisine: 'Coffee & café',
     area: 'Area 10',
     about: 'Espresso drinks, frappuccinos, pastries and sandwiches.',
-    rating: 4.7,
-    reviewCount: 133,
     etaMin: 15,
     etaMax: 25,
     deliveryFee: 1000,
@@ -131,8 +124,6 @@ const demoRestaurants = <Restaurant>[
     area: 'Area 3',
     about:
         'Ice cream parlour and restaurant. Soft serve, sundaes, breakfast and grills.',
-    rating: 4.2,
-    reviewCount: 19,
     etaMin: 20,
     etaMax: 30,
     deliveryFee: 1500,
@@ -145,8 +136,6 @@ const demoRestaurants = <Restaurant>[
     seed: 31,
     logo: 'assets/kitchens/kips.png',
     nameFont: 'BeyondTheMountains',
-    isNew: true,
-    verifiedOn: '26 Nov 2026',
   ),
   Restaurant(
     id: 'r12',
@@ -155,8 +144,6 @@ const demoRestaurants = <Restaurant>[
     area: 'City Centre',
     about:
         'The Amaryllis Hotel kitchen: grills, curries, chambo and a Sunday buffet.',
-    rating: 4.6,
-    reviewCount: 208,
     etaMin: 30,
     etaMax: 45,
     deliveryFee: 2000,
@@ -182,7 +169,6 @@ MenuItem _i(
   String desc,
   int price,
   DishKind kind, {
-  int? was,
   bool popular = false,
   bool available = true,
   bool veg = false,
@@ -199,7 +185,6 @@ MenuItem _i(
   price: price,
   kind: kind,
   seed: _seed(id),
-  wasPrice: was,
   popular: popular,
   available: available,
   vegetarian: veg,
@@ -219,7 +204,6 @@ final demoMenu = <MenuItem>[
     'Smashed beef patty, cheese, pickles and house sauce.',
     7000,
     DishKind.burger,
-    was: 8800,
     popular: true,
     allergens: ['gluten', 'dairy'],
     sizes: [Option('Single'), Option('Double', 3000)],
@@ -259,7 +243,6 @@ final demoMenu = <MenuItem>[
     'Chips with cheese sauce and chilli.',
     3500,
     DishKind.chips,
-    was: 4500,
     allergens: ['dairy'],
   ),
   _i(
@@ -304,7 +287,6 @@ final demoMenu = <MenuItem>[
     'Grilled chicken over spiced rice with beans.',
     6500,
     DishKind.rice,
-    was: 7500,
   ),
   _i(
     'm53',
@@ -349,7 +331,6 @@ final demoMenu = <MenuItem>[
     'With cream cheese icing.',
     2500,
     DishKind.bakery,
-    was: 3000,
     veg: true,
     allergens: ['gluten', 'dairy'],
   ),
@@ -433,76 +414,10 @@ final demoMenu = <MenuItem>[
   ),
 ];
 
-List<Coupon> buildCoupons() {
-  final now = DateTime.now();
-  return [
-    Coupon(
-      code: 'DUMA20',
-      title: '20% off your order, up to MK 5,000',
-      type: CouponType.percent,
-      value: 20,
-      maxDiscount: 5000,
-      minSpend: 10000,
-      expires: now.add(const Duration(days: 12)),
-    ),
-    Coupon(
-      code: 'FREEDEL',
-      title: 'Free delivery',
-      type: CouponType.freeDelivery,
-      value: 0,
-      minSpend: 8000,
-      expires: now.add(const Duration(days: 5)),
-    ),
-    Coupon(
-      code: 'LUNCH1500',
-      title: 'MK 1,500 off lunch',
-      type: CouponType.flat,
-      value: 1500,
-      minSpend: 12000,
-      expires: now.add(const Duration(days: 2)),
-    ),
-    Coupon(
-      code: 'WELCOME50',
-      title: '50% off your first order',
-      type: CouponType.percent,
-      value: 50,
-      maxDiscount: 6000,
-      minSpend: 5000,
-      expires: now.subtract(const Duration(days: 3)),
-    ),
-  ];
-}
-
 const riders = <Rider>[
-  Rider('Mphatso Phiri', 'Motorbike', 'LL 4821', '+265 99 512 3390', 4.9, 1240),
-  Rider('Chikondi Mwale', 'Bicycle', 'BC 118', '+265 88 731 0045', 4.8, 610),
-  Rider(
-    'Yamikani Banda',
-    'Motorbike',
-    'LL 7730',
-    '+265 99 204 7781',
-    4.7,
-    2093,
-  ),
-];
-
-const seedAddresses = <Address>[
-  Address(
-    id: 'home',
-    label: 'Home',
-    line: '',
-    area: 'Area 47',
-    note: 'Plot 47/3/221, near St. Peter\'s school. Green gate, ask the guard',
-    at: LatLng(-13.95846, 33.75568),
-  ),
-  Address(
-    id: 'work',
-    label: 'Work',
-    line: 'Capital Hill',
-    area: 'City Centre',
-    note: 'Block B, 3rd floor',
-    at: LatLng(-13.9505, 33.7870),
-  ),
+  Rider('Mphatso Phiri', 'Motorbike', 'LL 4821', '+265 99 512 3390'),
+  Rider('Chikondi Mwale', 'Bicycle', 'BC 118', '+265 88 731 0045'),
+  Rider('Yamikani Banda', 'Motorbike', 'LL 7730', '+265 99 204 7781'),
 ];
 
 const faqs = <Faq>[

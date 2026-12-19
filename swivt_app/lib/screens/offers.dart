@@ -40,11 +40,15 @@ class OffersScreen extends StatelessWidget {
       ),
       children: [
         const SizedBox(height: 8),
-        Text('PROMO CODES', style: T.caps),
-        const SizedBox(height: 12),
-        if (codes.isEmpty)
-          Text('No codes running right now', style: T.small)
-        else
+        if (codes.isEmpty && deals.isEmpty && freeDelivery.isEmpty)
+          const EmptyState(
+            icon: Icons.local_offer_outlined,
+            title: 'No offers right now',
+            body: 'Promo codes and discounts will show up here',
+          ),
+        if (codes.isNotEmpty) ...[
+          Text('PROMO CODES', style: T.caps),
+          const SizedBox(height: 12),
           for (final (i, c) in codes.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -53,6 +57,7 @@ class OffersScreen extends StatelessWidget {
                 child: _CodeTicket(c, index: i),
               ),
             ),
+        ],
         if (deals.isNotEmpty) ...[
           const SizedBox(height: 20),
           Text('DISHES ON DISCOUNT', style: T.caps),
@@ -185,7 +190,7 @@ class _CodeTicket extends StatelessWidget {
             right: 4,
             width: _foodWidth,
             height: _foodWidth,
-            child: PopFood(popFoodFor(c, index), phase: index * 0.37),
+            child: PopFood(popFoodFor(null, index), phase: index * 0.37),
           ),
         ],
       ),

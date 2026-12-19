@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -25,7 +26,6 @@ class PlaceResult {
 /// a one-second ticker moves orders through their real stages.
 class AppStore extends ChangeNotifier {
   AppStore() {
-    _seed();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
@@ -37,13 +37,12 @@ class AppStore extends ChangeNotifier {
   String language = 'English';
   bool onboarded = false;
   bool signedIn = false;
-  bool guest = false;
-  String name = 'Thoko Banda';
-  String phone = '+265 99 123 4567';
-  String email = 'thoko.banda@gmail.com';
+  String name = '';
+  String phone = '';
+  String email = '';
   DateTime? birthday;
 
-  /// The API access token; null for a guest or the demo Google account.
+  /// The API access token; null when nobody is signed in.
   String? _token;
 
   /// Whether the API has confirmed [phone] belongs to this customer.
@@ -72,11 +71,10 @@ class AppStore extends ChangeNotifier {
     themeMode =
         ThemeMode.values.asNameMap()[v[Vault.theme]] ?? ThemeMode.system;
     onboarded = v[Vault.onboarded] == 'true';
-    signedIn = v[Vault.signedIn] == 'true';
-    guest = v[Vault.guest] == 'true';
     phone = v[Vault.phone] ?? phone;
     final token = v[Vault.token];
     _token = token != null && token.isNotEmpty ? token : null;
+    signedIn = _token != null && v[Vault.signedIn] == 'true';
     name = v[Vault.name] ?? name;
     email = v[Vault.email] ?? email;
     final photo = v[Vault.photo];
@@ -84,19 +82,33 @@ class AppStore extends ChangeNotifier {
         ? photo
         : null;
     language = v[Vault.language] ?? language;
+    try {
+      addresses.addAll([
+        for (final a in jsonDecode(v[Vault.addresses] ?? '[]') as List)
+          Address.fromJson(a as Map<String, dynamic>),
+      ]);
+      selectedAddressId = v[Vault.address];
+      favourites.addAll(
+        (jsonDecode(v[Vault.favourites] ?? '[]') as List).cast<String>(),
+      );
+    } catch (e) {
+      debugPrint('Saved places unreadable: $e');
+    }
   }
 
   void _saveSession() => Vault.writeAll({
     Vault.theme: themeMode.name,
     Vault.onboarded: '$onboarded',
     Vault.signedIn: '$signedIn',
-    Vault.guest: '$guest',
     Vault.phone: phone,
     Vault.token: _token ?? '',
     Vault.name: name,
     Vault.email: email,
     Vault.photo: photoPath ?? '',
     Vault.language: language,
+    Vault.addresses: jsonEncode(addresses),
+    Vault.address: selectedAddressId ?? '',
+    Vault.favourites: jsonEncode([...favourites]),
   });
 
   void setLanguage(String value) {
@@ -147,10 +159,15 @@ class AppStore extends ChangeNotifier {
       email = user['email'] as String? ?? '';
       birthday = null;
       if (photoPath != null) setPhoto(null);
+      favourites.clear();
+      // What someone added before their first sign-in is their own.
+      if (oldPhone.isNotEmpty) {
+        addresses.clear();
+        selectedAddressId = null;
+      }
     }
     _token = (data['token'] as Map<String, dynamic>)['access_token'] as String;
     signedIn = true;
-    guest = false;
     _saveSession();
     notifyListeners();
   }
@@ -182,20 +199,6 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  /// Still a demo: the API's Google sign-in has no client ID set yet.
-  void signInWithGoogle() {
-    signedIn = true;
-    guest = false;
-    _saveSession();
-    notifyListeners();
-  }
-
-  void continueAsGuest() {
-    guest = true;
-    _saveSession();
-    notifyListeners();
-  }
-
   void signOut() {
     final token = _token;
     if (token != null) {
@@ -208,8 +211,22 @@ class AppStore extends ChangeNotifier {
     _token = null;
     phoneVerified = false;
     signedIn = false;
-    guest = false;
     clearCart(notify: false);
+    // The next person on this phone must not see any of this.
+    for (final t in _timers) {
+      t.cancel();
+    }
+    _timers.clear();
+    orders.clear();
+    notifications.clear();
+    tickets.clear();
+    _threads.clear();
+    typing.clear();
+    payMethods.clear();
+    preferredPayId = null;
+    wallet = points = 0;
+    walletTx.clear();
+    pointsTx.clear();
     _saveSession();
     notifyListeners();
   }
@@ -249,8 +266,8 @@ class AppStore extends ChangeNotifier {
   }
 
   // ───────────────────────── Addresses
-  final addresses = <Address>[...seedAddresses];
-  String? selectedAddressId = 'home';
+  final addresses = <Address>[];
+  String? selectedAddressId;
 
   Address? get address {
     for (final a in addresses) {
@@ -261,6 +278,7 @@ class AppStore extends ChangeNotifier {
 
   void selectAddress(String id) {
     selectedAddressId = id;
+    _saveSession();
     notifyListeners();
   }
 
@@ -272,6 +290,7 @@ class AppStore extends ChangeNotifier {
       addresses.add(a);
     }
     selectedAddressId = a.id;
+    _saveSession();
     notifyListeners();
   }
 
@@ -280,15 +299,13 @@ class AppStore extends ChangeNotifier {
     if (selectedAddressId == id) {
       selectedAddressId = addresses.isEmpty ? null : addresses.first.id;
     }
+    _saveSession();
     notifyListeners();
   }
 
   // ───────────────────────── Saved payment methods
-  late final payMethods = <SavedPay>[
-    SavedPay(id: 'p1', method: PayMethod.airtel, number: phone),
-    const SavedPay(id: 'p2', method: PayMethod.card, number: '4021'),
-  ];
-  String? preferredPayId = 'p1';
+  final payMethods = <SavedPay>[];
+  String? preferredPayId;
 
   SavedPay? get preferredPay =>
       payMethods.where((p) => p.id == preferredPayId).firstOrNull;
@@ -321,26 +338,15 @@ class AppStore extends ChangeNotifier {
   }
 
   // ───────────────────────── Favourites and search
-  final favourites = <String>{'r6', 'r8'};
-  bool isFavourite(String id) => favourites.contains(id);
+  final favourites = <String>{};
+  bool isFavourite(String id) => signedIn && favourites.contains(id);
   void toggleFavourite(String id) {
     favourites.contains(id) ? favourites.remove(id) : favourites.add(id);
-    notifyListeners();
-  }
-
-  final recentSearches = <String>['chicken', 'chambo', 'burger'];
-  void addRecent(String q) {
-    final v = q.trim().toLowerCase();
-    if (v.isEmpty) return;
-    recentSearches
-      ..remove(v)
-      ..insert(0, v);
-    if (recentSearches.length > 6) recentSearches.removeLast();
+    _saveSession();
     notifyListeners();
   }
 
   // ───────────────────────── Cart
-  static const freeDeliveryFrom = 30000;
   static const serviceFee = 300;
 
   Restaurant? cartRestaurant;
@@ -374,7 +380,9 @@ class AppStore extends ChangeNotifier {
   Coupon? coupon;
   bool cutlery = false;
   String kitchenNote = '';
-  final coupons = buildCoupons();
+
+  /// Empty until the API has offers.
+  final coupons = <Coupon>[];
 
   int get cartCount => cart.fold(0, (a, l) => a + l.qty);
   int get subtotal => cart.fold(0, (a, l) => a + l.total);
@@ -384,7 +392,6 @@ class AppStore extends ChangeNotifier {
   int deliveryFee(Fulfilment m) {
     final r = cartRestaurant;
     if (r == null || m == Fulfilment.pickup) return 0;
-    if (subtotal >= freeDeliveryFrom) return 0;
     return r.deliveryFee;
   }
 
@@ -478,11 +485,10 @@ class AppStore extends ChangeNotifier {
   }
 
   // ───────────────────────── Wallet and points
-  int wallet = 12500;
+  int wallet = 0;
   final walletTx = <WalletTx>[];
-  int points = 340;
+  int points = 0;
   final pointsTx = <WalletTx>[];
-  final referralCode = 'THOKO-7K2';
 
   void topUp(int amount, PayMethod via) {
     wallet += amount;
@@ -659,128 +665,6 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _seed() {
-    final now = DateTime.now();
-    Order past(
-      String rid,
-      List<(String, int)> lines,
-      int daysAgo, {
-      int? rating,
-    }) {
-      final r = restaurantById(rid);
-      final ls = [
-        for (final (id, q) in lines)
-          CartLine(item: menu.firstWhere((m) => m.id == id), qty: q),
-      ];
-      final sub = ls.fold(0, (a, l) => a + l.total);
-      final at = now.subtract(Duration(days: daysAgo, hours: 2));
-      final o = Order(
-        id: 'SW-${47100 + daysAgo * 13}',
-        restaurant: r,
-        lines: ls,
-        mode: Fulfilment.delivery,
-        address: seedAddresses.first,
-        pay: daysAgo.isEven ? PayMethod.airtel : PayMethod.mpamba,
-        subtotal: sub,
-        deliveryFee: r.deliveryFee,
-        serviceFee: serviceFee,
-        discount: 0,
-        walletUsed: 0,
-        placedAt: at,
-        handoverCode: '${2000 + daysAgo * 37}',
-        status: OrderStatus.delivered,
-        rider: riders[daysAgo % riders.length],
-      )..foodRating = rating;
-      var t = at;
-      for (final s in o.steps) {
-        o.events.add(OrderEvent(s, t));
-        t = t.add(const Duration(minutes: 6));
-      }
-      o.riderProgress = 1;
-      return o;
-    }
-
-    orders.addAll([
-      past('r6', [('m50', 2), ('m53', 2)], 3),
-      past('r4', [('m30', 1), ('m33', 1), ('m34', 1)], 8, rating: 4),
-      past('r8', [('m73', 2), ('m70', 2)], 12, rating: 5),
-    ]);
-
-    walletTx.addAll([
-      WalletTx(
-        'Top up',
-        'Airtel Money',
-        10000,
-        now.subtract(const Duration(days: 2)),
-      ),
-      WalletTx(
-        'Refund SW-47139',
-        'Missing item',
-        2500,
-        now.subtract(const Duration(days: 6)),
-      ),
-      WalletTx(
-        'Order SW-47256',
-        'Starbucks',
-        -2000,
-        now.subtract(const Duration(days: 12)),
-      ),
-      WalletTx(
-        'Referral reward',
-        'Chisomo joined',
-        2000,
-        now.subtract(const Duration(days: 14)),
-      ),
-    ]);
-    pointsTx.addAll([
-      WalletTx(
-        'Order SW-47139',
-        'KFC',
-        160,
-        now.subtract(const Duration(days: 3)),
-      ),
-      WalletTx(
-        'Order SW-47204',
-        'Steers',
-        120,
-        now.subtract(const Duration(days: 8)),
-      ),
-      WalletTx(
-        'Review bonus',
-        'Steers',
-        20,
-        now.subtract(const Duration(days: 8)),
-      ),
-      WalletTx(
-        'Order SW-47256',
-        'Starbucks',
-        30,
-        now.subtract(const Duration(days: 12)),
-      ),
-    ]);
-    notifications.addAll([
-      AppNotification(
-        title: 'Free delivery this week',
-        body: 'Orders above MK 30,000 deliver free until Sunday',
-        at: now.subtract(const Duration(hours: 5)),
-        icon: Icons.local_offer_outlined,
-      ),
-      AppNotification(
-        title: 'New in Area 47',
-        body: 'Kips now delivers to you',
-        at: now.subtract(const Duration(days: 1)),
-        icon: Icons.storefront_outlined,
-      ),
-      AppNotification(
-        title: 'Refund sent',
-        body: 'MK 2,500 for a missing item is in your wallet',
-        at: now.subtract(const Duration(days: 6)),
-        icon: Icons.account_balance_wallet_outlined,
-        read: true,
-      ),
-    ]);
-  }
-
   // ───────────────────────── Order simulation
   void _tick() {
     final now = DateTime.now();
@@ -954,7 +838,7 @@ class AppStore extends ChangeNotifier {
     if (id.startsWith('ticket:')) return [];
     return [
       ChatMessage(
-        'Hi ${name.split(' ').first}, you\'re chatting with DumaBuy support. What can we help with?',
+        '${signedIn ? 'Hi ${name.split(' ').first}' : 'Hi'}, you\'re chatting with DumaBuy support. What can we help with?',
         mine: false,
         at: at,
       ),

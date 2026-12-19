@@ -34,17 +34,10 @@ class AccountScreen extends StatelessWidget {
         ),
         children: [
           Text('Account', style: T.display),
-          EmptyState(
+          const SignInPrompt(
             icon: Icons.person_outline_rounded,
-            title: 'You\'re browsing as a guest',
-            body: 'Sign in to order, save addresses and keep your points',
-            action: SwButton(
-              'Sign in',
-              compact: true,
-              expand: false,
-              onPressed: () =>
-                  go(context, const LoginScreen(returnResult: true)),
-            ),
+            title: 'Sign in to your account',
+            body: 'Order, save your favourites and keep track of deliveries',
           ),
           _Group([
             if (kTranslations)
@@ -115,7 +108,10 @@ class AccountScreen extends StatelessWidget {
             Icon(Icons.location_on_outlined, size: 13, color: Sw.text3),
             const SizedBox(width: 5),
             Text(
-              '${s.address?.area ?? 'Lilongwe'} · ${s.phone}',
+              [
+                s.address?.area ?? 'Lilongwe',
+                if (s.phone.isNotEmpty) s.phone,
+              ].join(' · '),
               style: T.small.fig.copyWith(fontWeight: FontWeight.w500),
             ),
           ],
@@ -160,12 +156,6 @@ class AccountScreen extends StatelessWidget {
             'Favourites',
             value: '${s.favourites.length}',
             onTap: () => go(context, const FavouritesScreen()),
-          ),
-          _Row(
-            Icons.card_giftcard_rounded,
-            'Invite friends',
-            value: 'MK 2,000 each',
-            onTap: () => go(context, const ReferScreen()),
           ),
         ]),
         const GroupLabel('Settings'),
@@ -224,7 +214,7 @@ class AccountScreen extends StatelessWidget {
             if (!ok || !context.mounted) return;
             context.act.signOut();
             Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
+              MaterialPageRoute(builder: (_) => const ShellScreen()),
               (_) => false,
             );
           },
@@ -232,7 +222,7 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 16),
         Center(
           child: Text(
-            'DumaBuy 1.0.0 · UI preview with demo data',
+            'DumaBuy 1.0.0 · Ordering is a preview for now',
             style: T.meta,
           ),
         ),

@@ -14,6 +14,7 @@ import '../widgets/parallax.dart';
 import '../widgets/photo_viewer.dart';
 import '../widgets/ui.dart';
 import 'cart.dart';
+import 'entry.dart';
 import 'home_feed.dart';
 
 class RestaurantScreen extends StatefulWidget {
@@ -94,36 +95,6 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     if (start == null) return;
     final target = (start - _barTop).clamp(0.0, _sc.position.maxScrollExtent);
     _sc.animateTo(target, duration: Sw.med, curve: Sw.ease);
-  }
-
-  void _trustSheet(Restaurant r) {
-    showSwSheet(
-      context,
-      builder: (_) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(Sw.pad, 20, Sw.pad, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Checked by DumaBuy', style: T.heading),
-              const SizedBox(height: 16),
-              InfoRow('Business registration', 'Verified'),
-              InfoRow('Food handling certificate', 'Valid to Aug 2027'),
-              if (r.hygiene.isNotEmpty) ...[
-                InfoRow('Hygiene inspection', 'Grade ${r.hygiene}'),
-                InfoRow('Last checked', r.verifiedOn),
-              ],
-              const SizedBox(height: 12),
-              Text(
-                'We check documents before a restaurant goes live and again every year. Food safety reports go straight to our trust team.',
-                style: T.small,
-              ),
-            ],
-          ),
-        );
-      },
-    );
   }
 
   @override
@@ -211,7 +182,6 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                             for (final m in _items)
                               if (m.popular && m.available) m,
                           ],
-                          onTrust: () => _trustSheet(r),
                         ),
                       ),
                     ),
@@ -307,7 +277,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                   onImage: onImage,
                   tooltip: 'Favourite',
                   color: fav ? Sw.accent : (onImage ? Colors.white : null),
-                  onTap: () => context.act.toggleFavourite(r.id),
+                  onTap: () => tapFavourite(context, r.id),
                 ),
               ],
             ),
@@ -363,11 +333,7 @@ class _ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tags = [
-      if (m.popular) 'Popular',
-      if (m.vegetarian) 'Vegetarian',
-      if (m.spicy) 'Spicy',
-    ];
+    final tags = [if (m.vegetarian) 'Vegetarian', if (m.spicy) 'Spicy'];
     return InkWell(
       onTap: m.available ? () => openItemSheet(context, m) : null,
       child: Padding(
@@ -771,13 +737,11 @@ class _DipClipper extends CustomClipper<Path> {
   bool shouldReclip(_DipClipper oldClipper) => false;
 }
 
-/// Name and rating, the delivery facts, the hygiene check, what the kitchen
-/// is about, and its popular dishes.
+/// Name, the delivery facts, what the kitchen is about, and a few dishes.
 class _Details extends StatelessWidget {
-  const _Details(this.r, {required this.popular, required this.onTrust});
+  const _Details(this.r, {required this.popular});
   final Restaurant r;
   final List<MenuItem> popular;
-  final VoidCallback onTrust;
 
   @override
   Widget build(BuildContext context) {
@@ -787,7 +751,7 @@ class _Details extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Name and rating, centred under the logo.
+          // Name and cuisine, centred under the logo.
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -806,34 +770,16 @@ class _Details extends StatelessWidget {
                         ),
                 ),
               ),
-              if (showVerifiedBadge && r.verified) ...[
-                const SizedBox(width: 6),
-                Icon(Icons.verified_rounded, size: 18, color: Sw.accentInk),
-              ],
             ],
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.star_rounded, size: 16, color: Sw.star),
-              const SizedBox(width: 3),
-              Text(
-                r.ratingLabel,
-                style: T.small.fig.copyWith(
-                  color: Sw.text,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Flexible(
-                child: Text(
-                  ' (${r.reviewCount})  ·  ${r.cuisine}  ·  ${r.area}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: T.small.fig.tint(Sw.text3),
-                ),
-              ),
-            ],
+          Center(
+            child: Text(
+              '${r.cuisine}  ·  ${r.area}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: T.small.fig.tint(Sw.text3),
+            ),
           ),
           const SizedBox(height: 18),
           // The delivery facts, split by thin rules.
@@ -853,71 +799,6 @@ class _Details extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          // The hygiene check, in a pill like the reference's rider row.
-          Material(
-            color: Sw.surface1,
-            shape: StadiumBorder(side: BorderSide(color: Sw.line)),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTrust,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: Sw.accentSoft,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.shield_outlined,
-                        size: 20,
-                        color: Sw.accentInk,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            r.hygiene.isEmpty
-                                ? 'Verified restaurant'
-                                : 'Hygiene grade ${r.hygiene}',
-                            style: T.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            'Checked by DumaBuy',
-                            style: T.meta,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: Sw.surface2,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        size: 22,
-                        color: Sw.text,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
           Row(
             children: [
               Icon(Icons.storefront_outlined, size: 16, color: Sw.text3),
@@ -957,7 +838,7 @@ class _Details extends StatelessWidget {
           Text(r.about, style: T.small.copyWith(height: 1.55)),
           if (popular.isNotEmpty) ...[
             const SizedBox(height: 22),
-            Text('Popular here', style: T.heading.copyWith(fontSize: 17)),
+            Text('Quick picks', style: T.heading.copyWith(fontSize: 17)),
             const SizedBox(height: 12),
             DishRow(popular, inset: 0, showKitchen: false),
           ],

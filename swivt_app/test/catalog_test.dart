@@ -76,7 +76,6 @@ void main() {
     expect(r.distanceKm, 3.4);
     expect(r.closes, '21:30');
     expect(r.categoryIds, ['fish']);
-    expect(r.ratingLabel, 'New');
   });
 
   test('a closed restaurant says when it opens', () {
@@ -85,10 +84,10 @@ void main() {
     expect(r.opens, '07:00');
   });
 
-  test('a demo restaurant keeps its id and rating', () {
+  test('a bundled restaurant keeps its id and styling', () {
     final r = restaurantFromApi(card('kfc', 'KFC'));
     expect(r.id, 'r6');
-    expect(r.rating, 4.3);
+    expect(r.cuisine, 'Chicken');
   });
 
   test('prices sizes on top of the cheapest one in stock', () {

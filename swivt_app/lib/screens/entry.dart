@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_signin_button/flutter_signin_button.dart';
 import 'package:lottie/lottie.dart';
 
 import '../data/api.dart';
@@ -13,12 +12,51 @@ import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
 import '../widgets/map.dart';
-import '../widgets/signin.dart';
 import '../widgets/ui.dart';
-import 'addresses.dart';
 import 'shell.dart';
 
-// Splash → language → onboarding → sign in → location → app.
+// Splash → a short intro the first time → app. Anyone can look around and fill
+// a cart; sign-in comes up when something needs an account.
+
+/// True when someone is signed in, asking them to sign in first if not.
+Future<bool> needSignIn(BuildContext context) async =>
+    context.act.signedIn ||
+    await go<bool>(context, const LoginScreen()) == true;
+
+/// Adds or removes a favourite, once there is an account to keep it in.
+Future<void> tapFavourite(BuildContext context, String id) async {
+  final store = context.act;
+  final before = store.signedIn;
+  if (!await needSignIn(context)) return;
+  // Someone who just signed in meant to add it, and may have it already.
+  if (before || !store.isFavourite(id)) store.toggleFavourite(id);
+}
+
+/// Stands in for what belongs to an account while nobody is signed in.
+class SignInPrompt extends StatelessWidget {
+  const SignInPrompt({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => EmptyState(
+    icon: icon,
+    title: title,
+    body: body,
+    action: SwButton(
+      'Sign in',
+      compact: true,
+      expand: false,
+      onPressed: () => needSignIn(context),
+    ),
+  );
+}
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -68,12 +106,9 @@ class _SplashScreenState extends State<SplashScreen>
   void _leave() {
     _fallback?.cancel();
     if (!mounted) return;
-    // A saved session (see Vault) skips straight to the app.
     final s = context.act;
-    final Widget next = s.signedIn || s.guest
+    final Widget next = s.onboarded || s.signedIn
         ? const ShellScreen()
-        : s.onboarded
-        ? const LoginScreen()
         : kTranslations
         ? const LanguageScreen()
         : const OnboardingScreen();
@@ -255,9 +290,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       title1: 'Order from kitchens\n',
       title2: 'near you.',
       body:
-          'Verified restaurants across Lilongwe, with the delivery fee and time shown before you order.',
-      tagIcon: Icons.verified_outlined,
-      tag: 'Verified · Rated · Hygiene checked',
+          'Restaurants across Lilongwe, with the delivery fee and time shown before you order.',
+      tagIcon: Icons.storefront_outlined,
+      tag: 'Menus · Fees · Delivery times',
     ),
     (
       eyebrow: 'Live tracking',
@@ -313,9 +348,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   void _done() {
     context.act.finishOnboarding();
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const ShellScreen()),
+      (_) => false,
+    );
   }
 
   @override
@@ -375,9 +411,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       ],
                     ),
                   ),
-                  Icon(Icons.star_rounded, size: 14, color: Sw.star),
-                  const SizedBox(width: 3),
-                  Text('4.3', style: T.small.tint(Sw.text)),
                 ],
               ),
             ),
@@ -659,11 +692,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 }
 
-/// Sign in or sign up with a Malawi mobile number and password, or Google. With [returnResult] it
-/// pops `true` when done instead of entering the app (used from checkout).
+/// Sign in or sign up with a Malawi mobile number and password. Pops `true`
+/// when done, back to what asked for it (see [needSignIn]).
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.returnResult = false});
-  final bool returnResult;
+  const LoginScreen({super.key});
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -719,72 +751,10 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       return;
     }
-    if (mounted) _done();
-  }
-
-  void _done() {
-    if (widget.returnResult) {
-      Navigator.pop(context, true);
-    } else {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LocationScreen()),
-        (_) => false,
-      );
-    }
+    if (mounted) Navigator.pop(context, true);
   }
 
   void _changed(String _) => setState(() => _failure = null);
-
-  Future<void> _google() async {
-    final s = context.act;
-    final picked = await showSwSheet<bool>(
-      context,
-      builder: (c) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(Sw.pad, 20, Sw.pad, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Choose an account', style: T.heading),
-              const SizedBox(height: 4),
-              Text('to continue to DumaBuy', style: T.meta),
-              const SizedBox(height: 16),
-              SwCard(
-                onTap: () => Navigator.pop(c, true),
-                child: Row(
-                  children: [
-                    Initials(s.name, size: 40, photo: s.photoPath),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(s.name, style: T.label),
-                          Text(s.email, style: T.meta),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    if (picked != true || !mounted) return;
-    s.signInWithGoogle();
-    _done();
-  }
-
-  void _guest() {
-    context.act.continueAsGuest();
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const ShellScreen()),
-      (_) => false,
-    );
-  }
 
   @override
   void dispose() {
@@ -802,10 +772,7 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
           children: [
             const SizedBox(height: 8),
-            if (Navigator.of(context).canPop())
-              const Align(alignment: Alignment.centerLeft, child: BackChip())
-            else
-              const SizedBox(height: 40),
+            const Align(alignment: Alignment.centerLeft, child: BackChip()),
             const SizedBox(height: 28),
             Text.rich(
               TextSpan(
@@ -921,27 +888,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       _failure = null;
                     }),
             ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                const Expanded(child: Hairline()),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('or', style: T.meta),
-                ),
-                const Expanded(child: Hairline()),
-              ],
-            ),
-            const SizedBox(height: 24),
-            SwSignInButton(Buttons.Google, onPressed: _google),
-            if (!widget.returnResult) ...[
-              const SizedBox(height: 8),
-              SwButton(
-                'Browse as a guest',
-                kind: BtnKind.quiet,
-                onPressed: _guest,
-              ),
-            ],
             const SizedBox(height: 32),
             Text(
               'By continuing you agree to the Terms of service and Privacy policy',
@@ -950,71 +896,6 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 16),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class LocationScreen extends StatefulWidget {
-  const LocationScreen({super.key});
-  @override
-  State<LocationScreen> createState() => _LocationScreenState();
-}
-
-class _LocationScreenState extends State<LocationScreen> {
-  void _enter() {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const ShellScreen()),
-      (_) => false,
-    );
-  }
-
-  Future<void> _addAddress() async {
-    final a = await showAddressSheet(context);
-    if (a == null || !mounted) return;
-    context.act.selectAddress(a.id);
-    _enter();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 48),
-              Text('Where should we deliver?', style: T.display),
-              const SizedBox(height: 8),
-              Text(
-                'We use this to show restaurants that deliver to you, and what they charge',
-                style: T.body,
-              ),
-              const SizedBox(height: 24),
-              const Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.all(Radius.circular(24)),
-                  child: MapArt(pinOnly: true),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SwButton(
-                'Use my current location',
-                icon: Icons.my_location_rounded,
-                onPressed: _addAddress,
-              ),
-              const SizedBox(height: 10),
-              SwButton(
-                'Enter an address',
-                kind: BtnKind.secondary,
-                onPressed: _addAddress,
-              ),
-              const SizedBox(height: 16),
-            ],
-          ),
         ),
       ),
     );

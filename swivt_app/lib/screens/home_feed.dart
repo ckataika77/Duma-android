@@ -12,7 +12,7 @@ import '../utils/format.dart';
 import '../widgets/art.dart';
 import '../widgets/pop_food.dart';
 import '../widgets/ui.dart';
-import 'cart.dart';
+import 'entry.dart';
 import 'restaurant.dart';
 
 // Home feed pieces carried over from the SWIVT web prototype: a promo
@@ -20,7 +20,7 @@ import 'restaurant.dart';
 
 // ───────────────────────────────────────────────────────────── Promos
 
-/// Live promo codes, one per slide. Swipes by hand, and moves on by itself
+/// Restaurants worth a look, one per slide. Swipes by hand, and moves on by itself
 /// every few seconds unless the user is touching it or has reduced motion on.
 class PromoCarousel extends StatefulWidget {
   const PromoCarousel({super.key});
@@ -44,13 +44,11 @@ class _PromoCarouselState extends State<PromoCarousel> {
     if (MediaQuery.disableAnimationsOf(context)) return;
     _auto = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted || !_pages.hasClients) return;
-      final n = _live(context.act).length;
+      final n = _promos().length;
       if (n < 2) return;
       _pages.animateToPage((_page + 1) % n, duration: Sw.slow, curve: Sw.ease);
     });
   }
-
-  List<Coupon> _live(AppStore s) => s.coupons.where((c) => !c.expired).toList();
 
   @override
   void dispose() {
@@ -61,7 +59,8 @@ class _PromoCarouselState extends State<PromoCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final promos = _live(context.store);
+    context.store; // Rebuilds when the catalogue is read again.
+    final promos = _promos();
     if (promos.isEmpty) return const SizedBox.shrink();
     return Column(
       children: [
@@ -117,12 +116,36 @@ class _PromoCarouselState extends State<PromoCarousel> {
   }
 }
 
-/// The offer in a few words, set big: the full terms are on the Offers tab.
-String _headline(Coupon c) => switch (c.type) {
-  CouponType.percent => '${c.value}% off',
-  CouponType.flat => '${mk(c.value)} off',
-  CouponType.freeDelivery => 'Free delivery',
-};
+class _Promo {
+  const _Promo(this.tag, this.kitchen, this.line);
+  final String tag;
+  final Restaurant kitchen;
+  final String line;
+}
+
+/// The open restaurants that are nearest, quickest and cheapest to deliver.
+/// One that wins twice shows once, so there may be fewer than three.
+List<_Promo> _promos() {
+  final open = restaurants.where((r) => r.open).toList();
+  if (open.isEmpty) return const [];
+  Restaurant least(num Function(Restaurant) of) =>
+      open.reduce((a, b) => of(b) < of(a) ? b : a);
+  final near = least((r) => r.distanceKm);
+  final quick = least((r) => r.etaMin);
+  final cheap = least((r) => r.deliveryFee);
+  final seen = <String>{};
+  return [
+    _Promo('Nearest', near, '${near.distanceKm.toStringAsFixed(1)} km away'),
+    _Promo('Quickest', quick, 'In ${quick.eta}'),
+    _Promo(
+      'Lowest fee',
+      cheap,
+      cheap.deliveryFee == 0
+          ? 'Free delivery'
+          : 'Delivery ${mk(cheap.deliveryFee)}',
+    ),
+  ].where((p) => seen.add(p.kitchen.id)).toList();
+}
 
 /// How far the food rises above the top of a promo card.
 const _popRise = 34.0;
@@ -132,27 +155,21 @@ const _popRise = 34.0;
 const _promoColors = [Sw.accent, Color(0xFFFFC23D)];
 
 class _PromoSlide extends StatelessWidget {
-  const _PromoSlide(this.c, {required this.index});
-  final Coupon c;
+  const _PromoSlide(this.p, {required this.index});
+  final _Promo p;
   final int index;
 
   @override
   Widget build(BuildContext context) {
-    final days = c.expires.difference(DateTime.now()).inDays;
-    final ends = days <= 0
-        ? 'Ends today'
-        : days == 1
-        ? 'Ends tomorrow'
-        : '$days days left';
     const ink = Sw.onAccent;
     return Semantics(
       button: true,
-      label: '${c.title}. Code ${c.code}. $ends',
+      label: '${p.tag}: ${p.kitchen.name}. ${p.line}',
       excludeSemantics: true,
       child: PressScale(
         scale: 0.98,
         child: GestureDetector(
-          onTap: () => go(context, const CouponsScreen()),
+          onTap: () => go(context, RestaurantScreen(restaurant: p.kitchen)),
           child: LayoutBuilder(
             builder: (context, box) => Stack(
               clipBehavior: Clip.none,
@@ -184,7 +201,7 @@ class _PromoSlide extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
-                                c.code,
+                                p.tag,
                                 style: T.meta.fig.copyWith(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,
@@ -197,7 +214,7 @@ class _PromoSlide extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                _headline(c),
+                                p.kitchen.name,
                                 maxLines: 1,
                                 style: T.heading.copyWith(
                                   fontSize: 24,
@@ -209,16 +226,15 @@ class _PromoSlide extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'On orders over ${mk(c.minSpend)}',
+                              p.kitchen.cuisine,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: T.meta.fig.tint(
                                 ink.withValues(alpha: 0.7),
                               ),
                             ),
-                            // On its own line, so it fits however long the code is.
                             Text(
-                              ends,
+                              p.line,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: T.meta.fig.copyWith(
@@ -239,7 +255,7 @@ class _PromoSlide extends StatelessWidget {
                               child: Center(
                                 widthFactor: 1,
                                 child: Text(
-                                  'Get offer',
+                                  'See menu',
                                   style: T.small.copyWith(
                                     color: ink,
                                     fontWeight: FontWeight.w600,
@@ -259,7 +275,10 @@ class _PromoSlide extends StatelessWidget {
                   bottom: 6,
                   right: -10,
                   width: box.maxWidth * 0.48,
-                  child: PopFood(popFoodFor(c, index), phase: index * 0.37),
+                  child: PopFood(
+                    popFoodFor(p.kitchen.kind, index),
+                    phase: index * 0.37,
+                  ),
                 ),
               ],
             ),
@@ -604,7 +623,10 @@ class _PopularCard extends StatelessWidget {
                 Positioned(
                   right: 70,
                   top: 70,
-                  child: _RimTag(icon: Icons.star_rounded, text: r.ratingLabel),
+                  child: _RimTag(
+                    icon: Icons.near_me_rounded,
+                    text: '${r.distanceKm.toStringAsFixed(1)} km',
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
@@ -825,7 +847,7 @@ class _RimTag extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 13, color: Sw.star),
+            Icon(icon, size: 13, color: Sw.accentInk),
             const SizedBox(width: 3),
             Text(text, style: T.meta.fig.medium.tint(Sw.text)),
           ],
@@ -838,7 +860,7 @@ class _RimTag extends StatelessWidget {
 // ───────────────────────────────────────────────────────────── Brands
 
 /// The big names with a logo, side by side: logo on a white card, then the
-/// name, rating and time. Tap one to open it.
+/// name and time. Tap one to open it.
 class BrandRow extends StatelessWidget {
   const BrandRow({super.key});
 
@@ -867,7 +889,7 @@ class _BrandCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '${r.name}, ${r.ratingLabel} stars, ${r.eta}',
+      label: '${r.name}, ${r.eta}',
       excludeSemantics: true,
       child: PressScale(
         child: GestureDetector(
@@ -898,12 +920,11 @@ class _BrandCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    Icon(Icons.star_rounded, size: 13, color: Sw.star),
-                    const SizedBox(width: 2),
-                    Text(r.ratingLabel, style: T.meta.fig.medium.tint(Sw.text)),
+                    Icon(Icons.schedule_rounded, size: 13, color: Sw.text3),
+                    const SizedBox(width: 4),
                     Flexible(
                       child: Text(
-                        ' · ${r.eta}',
+                        r.eta,
                         style: T.meta.fig,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1055,7 +1076,7 @@ class RestaurantTile extends StatelessWidget {
                             ? 'Remove from favourites'
                             : 'Save to favourites',
                         color: fav ? Sw.accent : Colors.white,
-                        onTap: () => context.act.toggleFavourite(r.id),
+                        onTap: () => tapFavourite(context, r.id),
                       ),
                     ),
                     // A brand's logo on its photo, known at a glance.
@@ -1071,9 +1092,7 @@ class RestaurantTile extends StatelessWidget {
                         top: r.logo != null ? 8 : null,
                         bottom: r.logo != null ? null : 8,
                         child: _Tag('Opens ${r.opens}'),
-                      )
-                    else if (r.isNew)
-                      const Positioned(left: 8, top: 8, child: _Tag('New')),
+                      ),
                   ],
                 ),
                 Padding(
@@ -1081,26 +1100,8 @@ class RestaurantTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // The badge rides the end of the name, even when it
-                      // wraps onto a second line.
-                      Text.rich(
-                        TextSpan(
-                          text: r.name,
-                          children: [
-                            if (showVerifiedBadge && r.verified)
-                              WidgetSpan(
-                                alignment: PlaceholderAlignment.middle,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(left: 4),
-                                  child: Icon(
-                                    Icons.verified_rounded,
-                                    size: 14,
-                                    color: Sw.accentInk,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                      Text(
+                        r.name,
                         style: T.label.copyWith(fontSize: 14),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -1108,15 +1109,15 @@ class RestaurantTile extends StatelessWidget {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Icon(Icons.star_rounded, size: 14, color: Sw.star),
-                          const SizedBox(width: 2),
-                          Text(
-                            r.ratingLabel,
-                            style: T.meta.fig.medium.tint(Sw.text),
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
+                            color: Sw.text3,
                           ),
+                          const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              ' · ${r.eta}',
+                              r.eta,
                               style: T.meta.fig,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

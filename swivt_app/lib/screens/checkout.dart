@@ -10,7 +10,6 @@ import '../utils/format.dart';
 import '../widgets/slide_confirm.dart';
 import '../widgets/ui.dart';
 import 'addresses.dart';
-import 'entry.dart';
 import 'order_screen.dart';
 import 'payments.dart';
 
@@ -79,12 +78,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               OptionRow(
                 leading: p.method.icon,
                 title: p.title,
-                subtitle: p.method.mobileMoney
-                    ? 'Approve with your PIN on ${p.number}'
-                    : '${p.detail} · Expires 08/28',
-                selected:
-                    p.method == _pay &&
-                    (!p.method.mobileMoney || p.number == _payNumber),
+                subtitle: 'Approve with your PIN on ${p.number}',
+                selected: p.method == _pay && p.number == _payNumber,
                 onTap: () => Navigator.pop(c, p),
               ),
             OptionRow(
@@ -167,8 +162,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         toast(context, 'Payment cancelled. Nothing was charged');
         return;
       }
-    } else if (due > 0 && _pay == PayMethod.card) {
-      await showProcessingDialog(context, 'Charging your card');
     } else {
       await Future.delayed(const Duration(milliseconds: 700));
     }
@@ -222,37 +215,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (!s.signedIn) ...[
-                        const SizedBox(height: 8),
-                        SwCard(
-                          color: Sw.surface2,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Sign in to place your order. Your cart stays as it is.',
-                                  style: T.small.tint(Sw.text),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              SwButton(
-                                'Sign in',
-                                compact: true,
-                                expand: false,
-                                onPressed: () async {
-                                  final ok = await go<bool>(
-                                    context,
-                                    const LoginScreen(returnResult: true),
-                                  );
-                                  if (ok == true && context.mounted) {
-                                    toast(context, 'Signed in');
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
                       const SizedBox(height: 12),
                       SwSegment(
                         options: const ['Delivery', 'Pickup'],
@@ -379,7 +341,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   Text(switch (_pay) {
                                     PayMethod.airtel || PayMethod.mpamba =>
                                       'We\'ll send a request to ${_payNumber ?? s.phone}',
-                                    PayMethod.card => 'Expires 08/28',
                                     PayMethod.wallet =>
                                       'Balance ${mk(s.wallet)}',
                                     PayMethod.cash => 'Have ${mk(due)} ready',
@@ -495,7 +456,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ? 'Slide to order · from wallet'
                   : 'Slide to order · ${mk(due)}',
               loading: _placing,
-              onConfirmed: s.signedIn ? _place : null,
+              onConfirmed: _place,
             ),
           ),
         ],

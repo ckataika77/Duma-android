@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'api.dart';
@@ -90,9 +88,8 @@ String? _clock(String? iso) => iso == null
 
 /// A card from `catalog/restaurants`, asked for with a location.
 ///
-/// The API has no ratings, hygiene grades or brand styling yet. A demo
-/// restaurant keeps the ones bundled with the app (and its id, which the demo
-/// orders use); any other is shown without them.
+/// The API has no brand styling. A bundled restaurant keeps the app's own, and
+/// its id; any other is shown without it.
 Restaurant restaurantFromApi(Json j) {
   final slug = j['slug'] as String;
   final branch = j['best_branch'] as Json;
@@ -111,8 +108,6 @@ Restaurant restaurantFromApi(Json j) {
     area: branch['name'] as String,
     city: branch['city'] as String? ?? 'Lilongwe',
     about: j['description'] as String? ?? '',
-    rating: demo?.rating ?? 0,
-    reviewCount: demo?.reviewCount ?? 0,
     etaMin: eta,
     etaMax: eta + 10,
     deliveryFee: _kwacha(quote['fee_minor']),
@@ -133,9 +128,6 @@ Restaurant restaurantFromApi(Json j) {
     categoryIds: categoryIds,
     seed: demo?.seed ?? slug.length,
     open: availability['delivery']['accepting'] as bool,
-    hygiene: demo?.hygiene ?? '',
-    verifiedOn: demo?.verifiedOn ?? '',
-    isNew: demo?.isNew ?? false,
     phone: branch['phone'] as String? ?? j['phone'] as String? ?? '',
     logo: apiImage(j['logo_url'] as String?),
     nameFont: demo?.nameFont,
@@ -178,8 +170,6 @@ MenuItem _item(Json j, Json category, Map<Object?, Json> groups, Restaurant r) {
     price: price,
     kind: demo?.kind ?? r.kind,
     seed: demo?.seed ?? j['id'] as int,
-    // A deal only while the bundled old price is still above the real one.
-    wasPrice: max(demo?.wasPrice ?? 0, price) > price ? demo!.wasPrice : null,
     popular: demo?.popular ?? false,
     available:
         j['available'] as bool &&

@@ -6,6 +6,7 @@ import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/art.dart';
 import '../widgets/ui.dart';
+import 'entry.dart';
 import 'home.dart';
 import 'order_screen.dart';
 import 'rate.dart';
@@ -33,61 +34,71 @@ class _OrdersScreenState extends State<OrdersScreen> {
       header: Center(
         child: Text('Orders', style: T.heading.copyWith(letterSpacing: -0.35)),
       ),
-      children: [
-        if (next != null) ...[
-          const SizedBox(height: 8),
-          FadeRise(child: _NextUpCard(next)),
-        ],
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: _Tab(
-                label: 'Active',
-                count: active.length,
-                active: _seg == 0,
-                onTap: () => setState(() => _seg = 0),
+      children: !s.signedIn
+          ? const [
+              SignInPrompt(
+                icon: Icons.receipt_long_outlined,
+                title: 'Sign in to see your orders',
+                body: 'Follow deliveries and order your favourites again',
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _Tab(
-                label: 'Past',
-                count: past.length,
-                active: _seg == 1,
-                onTap: () => setState(() => _seg = 1),
+            ]
+          : [
+              if (next != null) ...[
+                const SizedBox(height: 8),
+                FadeRise(child: _NextUpCard(next)),
+              ],
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: _Tab(
+                      label: 'Active',
+                      count: active.length,
+                      active: _seg == 0,
+                      onTap: () => setState(() => _seg = 0),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _Tab(
+                      label: 'Past',
+                      count: past.length,
+                      active: _seg == 1,
+                      onTap: () => setState(() => _seg = 1),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        if (list.isEmpty)
-          EmptyState(
-            icon: _seg == 0
-                ? Icons.receipt_long_outlined
-                : Icons.history_rounded,
-            title: _seg == 0 ? 'No orders on the way' : 'No past orders yet',
-            body: _seg == 0
-                ? 'Orders you place show up here while they are cooked and delivered'
-                : 'Delivered and cancelled orders are kept here so you can reorder',
-            action: SwButton(
-              'Find food',
-              compact: true,
-              expand: false,
-              onPressed: () => ShellScreen.of(context)?.goTab(0),
-            ),
-          )
-        else
-          for (final (i, o) in list.indexed)
-            Padding(
-              key: ValueKey('$_seg-${o.id}'),
-              padding: const EdgeInsets.only(bottom: 10),
-              child: FadeRise(
-                index: i,
-                child: _seg == 0 ? _ActiveTile(o) : _PastTile(o),
-              ),
-            ),
-      ],
+              const SizedBox(height: 18),
+              if (list.isEmpty)
+                EmptyState(
+                  icon: _seg == 0
+                      ? Icons.receipt_long_outlined
+                      : Icons.history_rounded,
+                  title: _seg == 0
+                      ? 'No orders on the way'
+                      : 'No past orders yet',
+                  body: _seg == 0
+                      ? 'Orders you place show up here while they are cooked and delivered'
+                      : 'Delivered and cancelled orders are kept here so you can reorder',
+                  action: SwButton(
+                    'Find food',
+                    compact: true,
+                    expand: false,
+                    onPressed: () => ShellScreen.of(context)?.goTab(0),
+                  ),
+                )
+              else
+                for (final (i, o) in list.indexed)
+                  Padding(
+                    key: ValueKey('$_seg-${o.id}'),
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: FadeRise(
+                      index: i,
+                      child: _seg == 0 ? _ActiveTile(o) : _PastTile(o),
+                    ),
+                  ),
+            ],
     );
   }
 }

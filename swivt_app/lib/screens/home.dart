@@ -18,12 +18,13 @@ import '../widgets/ui.dart';
 import 'active_order_card.dart';
 import 'addresses.dart';
 import 'cart.dart';
+import 'entry.dart';
 import 'home_feed.dart';
 import 'inbox.dart';
 import 'restaurant.dart';
 import 'shell.dart';
 
-enum _Sort { nearest, rating, fastest }
+enum _Sort { nearest, fastest }
 
 /// What the filters sheet decides.
 class _Filters {
@@ -31,29 +32,18 @@ class _Filters {
     this.sort = _Sort.nearest,
     this.openNow = false,
     this.freeDelivery = false,
-    this.topRated = false,
   });
   final _Sort sort;
   final bool openNow;
   final bool freeDelivery;
-
-  /// Only places rated 4.5 or more; set from the quick chips.
-  final bool topRated;
   int get count =>
       (sort != _Sort.nearest ? 1 : 0) +
       (openNow ? 1 : 0) +
-      (freeDelivery ? 1 : 0) +
-      (topRated ? 1 : 0);
-  _Filters copy({
-    _Sort? sort,
-    bool? openNow,
-    bool? freeDelivery,
-    bool? topRated,
-  }) => _Filters(
+      (freeDelivery ? 1 : 0);
+  _Filters copy({_Sort? sort, bool? openNow, bool? freeDelivery}) => _Filters(
     sort: sort ?? this.sort,
     openNow: openNow ?? this.openNow,
     freeDelivery: freeDelivery ?? this.freeDelivery,
-    topRated: topRated ?? this.topRated,
   );
 }
 
@@ -139,7 +129,6 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_category != null && !r.categoryIds.contains(_category)) return false;
       if (f.openNow && !r.open) return false;
       if (f.freeDelivery && r.deliveryFee != 0) return false;
-      if (f.topRated && r.rating < 4.5) return false;
       if (q.isEmpty) return true;
       if (r.name.toLowerCase().contains(q) ||
           r.cuisine.toLowerCase().contains(q)) {
@@ -159,7 +148,6 @@ class _HomeScreenState extends State<HomeScreen> {
       if (f.sort == _Sort.nearest && bx != by) return bx ? -1 : 1;
       return switch (f.sort) {
         _Sort.nearest => x.distanceKm.compareTo(y.distanceKm),
-        _Sort.rating => y.rating.compareTo(x.rating),
         _Sort.fastest => x.etaMin.compareTo(y.etaMin),
       };
     });
@@ -456,7 +444,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (browsing) ...[
                     const _SectionHead('Big brands near you', top: 24),
                     const BrandRow(),
-                    const _SectionHead('Popular right now', top: 20),
+                    const _SectionHead('Quick picks', top: 20),
                     const SizedBox(height: 8),
                     const QuickPicks(),
                   ],
@@ -610,9 +598,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: s.unread > 0
                           ? 'Notifications, ${s.unread} unread'
                           : 'Notifications',
-                      onTap: () {
+                      onTap: () async {
                         _unfocus();
-                        go(context, const NotificationsScreen());
+                        if (await needSignIn(context) && context.mounted) {
+                          go(context, const NotificationsScreen());
+                        }
                       },
                     ),
                     const SizedBox(width: 8),
@@ -897,7 +887,6 @@ class _FiltersSheetState extends State<_FiltersSheet> {
                       runSpacing: 7,
                       children: [
                         _sortChip(_Sort.nearest, 'Nearest'),
-                        _sortChip(_Sort.rating, 'Top rated'),
                         _sortChip(_Sort.fastest, 'Fastest'),
                       ],
                     ),
@@ -1133,7 +1122,7 @@ class RestaurantCard extends StatelessWidget {
                           ? 'Remove from favourites'
                           : 'Save to favourites',
                       color: fav ? Sw.accent : Colors.white,
-                      onTap: () => context.act.toggleFavourite(r.id),
+                      onTap: () => tapFavourite(context, r.id),
                     ),
                   ),
                   if (!r.open)
@@ -1142,15 +1131,8 @@ class RestaurantCard extends StatelessWidget {
                       bottom: 12,
                       child: _ImageTag('Closed · opens ${r.opens}'),
                     )
-                  else ...[
-                    if (r.isNew)
-                      const Positioned(
-                        left: 12,
-                        top: 12,
-                        child: _ImageTag('New'),
-                      ),
+                  else
                     Positioned(left: 12, bottom: 12, child: _ImageTag(r.eta)),
-                  ],
                 ],
               ),
               Padding(
@@ -1170,39 +1152,11 @@ class RestaurantCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            r.name,
-                                            style: compact
-                                                ? T.label
-                                                : T.heading,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        if (showVerifiedBadge &&
-                                            r.verified) ...[
-                                          const SizedBox(width: 4),
-                                          Icon(
-                                            Icons.verified_rounded,
-                                            size: 16,
-                                            color: Sw.accentInk,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  RatingTag(
-                                    r.rating,
-                                    count: compact ? null : r.reviewCount,
-                                  ),
-                                ],
+                              Text(
+                                r.name,
+                                style: compact ? T.label : T.heading,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -1434,7 +1388,6 @@ class _QuickFilters extends StatelessWidget {
     final f = filters;
     final sortLabel = switch (f.sort) {
       _Sort.nearest => 'Sort by',
-      _Sort.rating => 'Top rated',
       _Sort.fastest => 'Fastest',
     };
     return SingleChildScrollView(
@@ -1459,12 +1412,6 @@ class _QuickFilters extends StatelessWidget {
             'Free delivery',
             on: f.freeDelivery,
             onTap: () => onChanged(f.copy(freeDelivery: !f.freeDelivery)),
-          ),
-          _Chip(
-            'Rating 4.5+',
-            icon: Icons.star_rounded,
-            on: f.topRated,
-            onTap: () => onChanged(f.copy(topRated: !f.topRated)),
           ),
         ],
       ),

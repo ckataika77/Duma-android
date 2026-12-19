@@ -661,13 +661,7 @@ class _RiderCard extends StatelessWidget {
             children: [
               Text(rd.name, style: T.label),
               const SizedBox(height: 2),
-              Row(
-                children: [
-                  Text('Your rider · ', style: T.meta),
-                  Icon(Icons.star_rounded, size: 13, color: Sw.star),
-                  Text(' ${rd.rating}', style: T.meta.fig.tint(Sw.text)),
-                ],
-              ),
+              Text('Your rider', style: T.meta),
               Text('${rd.vehicle} · ${rd.plate}', style: T.meta.fig),
             ],
           ),

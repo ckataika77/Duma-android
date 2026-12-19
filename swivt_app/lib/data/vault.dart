@@ -11,7 +11,6 @@ class Vault {
 
   static const onboarded = 'session.onboarded';
   static const signedIn = 'session.signedIn';
-  static const guest = 'session.guest';
   static const phone = 'session.phone';
   static const token = 'session.token';
   static const name = 'profile.name';
@@ -19,6 +18,9 @@ class Vault {
   static const photo = 'profile.photo';
   static const language = 'profile.language';
   static const theme = 'app.theme';
+  static const addresses = 'profile.addresses';
+  static const address = 'profile.address';
+  static const favourites = 'profile.favourites';
 
   /// Every stored value. Empty if storage is unavailable or was wiped.
   static Future<Map<String, String>> readAll() async {

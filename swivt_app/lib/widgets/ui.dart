@@ -663,28 +663,6 @@ class QtyStepper extends StatelessWidget {
   }
 }
 
-class RatingTag extends StatelessWidget {
-  const RatingTag(this.rating, {super.key, this.count});
-  final double rating;
-  final int? count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.star_rounded, size: 15, color: Sw.star),
-        const SizedBox(width: 3),
-        Text(
-          rating == 0 ? 'New' : rating.toStringAsFixed(1),
-          style: T.small.medium.tint(Sw.text).fig,
-        ),
-        if (count != null && rating > 0) Text(' ($count)', style: T.meta.fig),
-      ],
-    );
-  }
-}
-
 /// Swivt's signature: a thin route with a dot that marks how far an order
 /// has come. Used only where something is moving towards the customer.
 class RouteMark extends StatelessWidget {
@@ -1258,10 +1236,6 @@ Future<R?> showSwSheet<R>(
     ),
   );
 }
-
-/// Whether the verified tick shows beside restaurant names. Off for now;
-/// the hygiene card on each restaurant page still says it was checked.
-const showVerifiedBadge = false;
 
 /// The toast on screen, if any; a new one replaces it.
 OverlayEntry? _toast;

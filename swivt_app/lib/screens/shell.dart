@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/locate.dart';
-import '../data/fake_data.dart';
 import '../data/store.dart';
 import '../theme/theme.dart';
 import 'account.dart';
@@ -43,16 +42,12 @@ class ShellScreenState extends State<ShellScreen> {
     _deliverToWhereIAm();
   }
 
-  /// Swaps the demo address for where the phone actually is. An address the
-  /// user chose themselves is left alone.
+  /// Delivers to where the phone is until the user has an address.
   Future<void> _deliverToWhereIAm() async {
+    if (context.act.address != null) return;
     try {
       final here = await addressHere();
-      if (here == null ||
-          !mounted ||
-          context.store.selectedAddressId != seedAddresses.first.id) {
-        return;
-      }
+      if (here == null || !mounted || context.act.address != null) return;
       context.act.saveAddress(here);
     } catch (_) {
       // No location, no change: the saved addresses still work.

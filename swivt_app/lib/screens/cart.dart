@@ -8,6 +8,7 @@ import '../utils/format.dart';
 import '../widgets/art.dart';
 import '../widgets/ui.dart';
 import 'checkout.dart';
+import 'entry.dart';
 import 'restaurant.dart';
 import 'shell.dart';
 
@@ -115,7 +116,6 @@ class _CartScreenState extends State<CartScreen> {
     }
 
     final short = r.minOrder - s.subtotal;
-    final toFree = AppStore.freeDeliveryFrom - s.subtotal;
     final suggestions =
         itemsFor(r.id).where((m) => m.available && s.qtyOf(m.id) == 0).toList()
           ..sort((a, b) {
@@ -182,26 +182,6 @@ class _CartScreenState extends State<CartScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      SwCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              toFree > 0
-                                  ? 'Add ${mk(toFree)} more for free delivery'
-                                  : 'Free delivery on this order',
-                              style: T.small.tint(Sw.text).fig,
-                            ),
-                            const SizedBox(height: 10),
-                            RouteMark(
-                              progress: s.subtotal / AppStore.freeDeliveryFrom,
-                              width: double.infinity,
-                              thickness: 3,
-                            ),
-                          ],
-                        ),
-                      ),
                       if (short > 0) ...[
                         const SizedBox(height: 10),
                         Row(
@@ -226,7 +206,7 @@ class _CartScreenState extends State<CartScreen> {
                 ),
                 if (suggestions.isNotEmpty) ...[
                   const SizedBox(height: 28),
-                  const SectionHeader('Often ordered with'),
+                  const SectionHeader('Add something else'),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 176,
@@ -278,8 +258,9 @@ class _CartScreenState extends State<CartScreen> {
                         icon: Icons.edit_note_rounded,
                         onChanged: (v) => context.act.kitchenNote = v,
                       ),
-                      const SizedBox(height: 16),
-                      if (c == null)
+                      if (c != null || s.coupons.isNotEmpty)
+                        const SizedBox(height: 16),
+                      if (c == null && s.coupons.isNotEmpty)
                         SwCard(
                           onTap: () => go(context, const CouponsScreen()),
                           child: Row(
@@ -303,7 +284,7 @@ class _CartScreenState extends State<CartScreen> {
                             ],
                           ),
                         )
-                      else
+                      else if (c != null)
                         SwCard(
                           child: Row(
                             children: [
@@ -376,7 +357,11 @@ class _CartScreenState extends State<CartScreen> {
               short > 0 ? 'Add ${mk(short)} more to order' : 'Go to checkout',
               onPressed: short > 0
                   ? null
-                  : () => go(context, const CheckoutScreen()),
+                  : () async {
+                      if (await needSignIn(context) && context.mounted) {
+                        go(context, const CheckoutScreen());
+                      }
+                    },
             ),
           ),
         ],
