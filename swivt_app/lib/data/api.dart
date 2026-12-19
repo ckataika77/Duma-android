@@ -1,13 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// Where the Duma API lives: the hosted one, unless set with
-/// `--dart-define=API_URL=…`. To use a server on this computer from a phone on
-/// USB, set it to `http://localhost:8000` and run
-/// `adb reverse tcp:8000 tcp:8000` first.
+/// Where the Duma API lives: the server on this computer, for now. A phone on
+/// USB reaches it after `adb reverse tcp:8000 tcp:8000`. A build for real users
+/// must name the hosted one with `--dart-define=API_URL=https://…`.
 const apiUrl = String.fromEnvironment(
   'API_URL',
-  defaultValue: 'https://duma-api-production-hxg1l5.laravel.cloud',
+  defaultValue: 'http://localhost:8000',
 );
 
 class ApiException implements Exception {
