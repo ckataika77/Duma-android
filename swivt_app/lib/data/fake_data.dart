@@ -71,6 +71,10 @@ const lilongweAreas = [
 List<Restaurant> restaurants = demoRestaurants;
 List<MenuItem> menu = demoMenu;
 
+/// Restaurants a saved cart came from that aren't in [restaurants], such as
+/// when the address has changed since.
+List<Restaurant> otherRestaurants = [];
+
 const demoRestaurants = <Restaurant>[
   Restaurant(
     id: 'r4',
@@ -468,7 +472,7 @@ const faqs = <Faq>[
 ];
 
 Restaurant restaurantById(String id) =>
-    restaurants.firstWhere((r) => r.id == id);
+    restaurants.followedBy(otherRestaurants).firstWhere((r) => r.id == id);
 
 List<MenuItem> itemsFor(String restaurantId) =>
     menu.where((m) => m.restaurantId == restaurantId).toList();

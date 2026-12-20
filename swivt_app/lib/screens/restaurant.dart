@@ -3,7 +3,10 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
+import '../data/api.dart';
+import '../data/catalog.dart';
 import '../data/fake_data.dart';
 import '../data/models.dart';
 import '../data/store.dart';
@@ -438,23 +441,52 @@ class _ItemRow extends StatelessWidget {
 
 // ───────────────────────────────────────────────────────────── Item sheet
 
-Future<void> openItemSheet(BuildContext context, MenuItem item) =>
-    showSwSheet(context, builder: (_) => ItemSheet(item: item));
+/// The dish with its choices, to add it, or to change a [line] in the cart.
+Future<void> openItemSheet(
+  BuildContext context,
+  MenuItem item, {
+  CartLine? line,
+}) => showSwSheet(
+  context,
+  builder: (_) => ItemSheet(item: item, line: line),
+);
 
 class ItemSheet extends StatefulWidget {
-  const ItemSheet({super.key, required this.item});
+  const ItemSheet({super.key, required this.item, this.line});
   final MenuItem item;
+
+  /// The line being changed. Null when adding.
+  final CartLine? line;
   @override
   State<ItemSheet> createState() => _ItemSheetState();
 }
 
 class _ItemSheetState extends State<ItemSheet> {
-  late Option? _size = widget.item.sizes.isEmpty
-      ? null
-      : widget.item.sizes.first;
-  final _extras = <Option>{};
-  int _qty = 1;
-  final _note = TextEditingController();
+  late Option? _size =
+      widget.line?.size ??
+      widget.item.defaultSize ??
+      widget.item.sizes.firstOrNull;
+  late final _extras = <Option>{...?widget.line?.extras};
+  late int _qty = widget.line?.qty ?? 1;
+  late final _note = TextEditingController(text: widget.line?.note);
+  bool _saving = false;
+
+  int _chosen(OptionGroup g) => g.options.where(_extras.contains).length;
+
+  /// The first group that still needs a choice.
+  OptionGroup? get _missing =>
+      widget.item.choices.where((g) => _chosen(g) < g.min).firstOrNull;
+
+  /// Picks or drops [o]. Where only one may be picked, it takes the place of
+  /// the other.
+  void _toggle(OptionGroup g, Option o) => setState(() {
+    if (_extras.contains(o)) {
+      if (g.max > 1 || g.min == 0) _extras.remove(o);
+      return;
+    }
+    if (g.max == 1) _extras.removeAll(g.options);
+    if (_chosen(g) < g.max) _extras.add(o);
+  });
   final _sc = ScrollController();
 
   int get _unit =>
@@ -475,10 +507,21 @@ class _ItemSheetState extends State<ItemSheet> {
     final line = CartLine(
       item: widget.item,
       size: _size,
-      extras: widget.item.extras.where(_extras.contains).toList(),
+      extras: [
+        for (final g in widget.item.choices)
+          for (final o in g.options)
+            if (_extras.contains(o)) o,
+      ],
       qty: _qty,
       note: _note.text.trim(),
     );
+    final editing = widget.line;
+    if (editing != null) {
+      // The cart page says so if this can't be saved.
+      s.changeLine(editing, line);
+      nav.pop();
+      return;
+    }
     if (s.addToCart(line) == AddResult.otherRestaurant) {
       final ok = await confirmAction(
         context,
@@ -491,6 +534,14 @@ class _ItemSheetState extends State<ItemSheet> {
       s.addToCart(line, replace: true);
     }
     if (!mounted) return;
+    setState(() => _saving = true);
+    final problem = await s.cartSaved;
+    if (!mounted) return;
+    if (problem != null) {
+      setState(() => _saving = false);
+      toast(context, problem);
+      return;
+    }
     // Shown before the sheet closes, while this context can still reach
     // the app's overlay.
     toast(context, '$_qty× ${widget.item.name} added to your cart');
@@ -500,6 +551,8 @@ class _ItemSheetState extends State<ItemSheet> {
   @override
   Widget build(BuildContext context) {
     final m = widget.item;
+    final r = restaurantById(m.restaurantId);
+    final missing = _missing;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.88,
@@ -589,25 +642,27 @@ class _ItemSheetState extends State<ItemSheet> {
                       onTap: () => setState(() => _size = o),
                     ),
                 ],
-                if (m.extras.isNotEmpty) ...[
+                for (final g in m.choices) ...[
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      Expanded(child: Text('Extras', style: T.heading)),
-                      Text('Optional', style: T.meta),
+                      Expanded(child: Text(g.name, style: T.heading)),
+                      const SizedBox(width: 12),
+                      Text(g.rule, style: T.meta),
                     ],
                   ),
-                  for (final o in m.extras)
+                  for (final o in g.options)
                     OptionRow(
                       title: o.name,
                       trailing: o.price > 0 ? '+${mk(o.price)}' : null,
                       selected: _extras.contains(o),
-                      square: true,
-                      onTap: () => setState(
-                        () => _extras.contains(o)
-                            ? _extras.remove(o)
-                            : _extras.add(o),
-                      ),
+                      square: g.max > 1 || g.min == 0,
+                      // At the most, one must be dropped to pick another.
+                      enabled:
+                          g.max == 1 ||
+                          _extras.contains(o) ||
+                          _chosen(g) < g.max,
+                      onTap: () => _toggle(g, o),
                     ),
                 ],
                 const SizedBox(height: 20),
@@ -617,6 +672,9 @@ class _ItemSheetState extends State<ItemSheet> {
                   controller: _note,
                   hint: 'For example, no onions',
                   maxLines: 2,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(CartLine.maxNote),
+                  ],
                 ),
               ],
             ),
@@ -637,7 +695,15 @@ class _ItemSheetState extends State<ItemSheet> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: SwButton('Add · ${mk(_unit * _qty)}', onPressed: _add),
+                  child: SwButton(
+                    !r.open
+                        ? 'Opens ${r.opens}'
+                        : missing != null
+                        ? 'Choose ${missing.name}'
+                        : '${widget.line == null ? 'Add' : 'Update'} · ${mk(_unit * _qty)}',
+                    loading: _saving,
+                    onPressed: !r.open || missing != null ? null : _add,
+                  ),
                 ),
               ],
             ),
@@ -745,7 +811,7 @@ class _Details extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final free = r.deliveryFee == 0;
+    final free = r.freeDelivery;
     return Padding(
       padding: const EdgeInsets.fromLTRB(Sw.pad, _nameTop, Sw.pad, 8),
       child: Column(
@@ -788,7 +854,7 @@ class _Details extends StatelessWidget {
               children: [
                 _fact(
                   Icons.delivery_dining_outlined,
-                  free ? 'Free delivery' : mk(r.deliveryFee),
+                  r.delivers && !free ? mk(r.deliveryFee) : r.feeText,
                   free ? Sw.success : null,
                 ),
                 VerticalDivider(color: Sw.lineStrong, width: 1),
@@ -807,22 +873,47 @@ class _Details extends StatelessWidget {
               spacing: 12,
               runSpacing: 4,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.storefront_outlined, size: 16, color: Sw.text3),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        r.open
-                            ? 'Open · closes ${r.closes}'
-                            : 'Closed · opens ${r.opens}',
-                        style: T.small.fig.tint(r.open ? Sw.text2 : Sw.danger),
-                      ),
+                Semantics(
+                  button: r.branchPath != null,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: r.branchPath == null
+                        ? null
+                        : () => showSwSheet<void>(
+                            context,
+                            builder: (_) => _HoursSheet(r),
+                          ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.storefront_outlined,
+                          size: 16,
+                          color: Sw.text3,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            r.open
+                                ? 'Open · closes ${r.closes}'
+                                : 'Closed · opens ${r.opens}',
+                            style: T.small.fig.tint(
+                              r.open ? Sw.text2 : Sw.danger,
+                            ),
+                          ),
+                        ),
+                        if (r.branchPath != null)
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: Sw.text3,
+                          ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-                Text('Minimum ${mk(r.minOrder)}', style: T.small.fig),
+                if (r.minOrder > 0)
+                  Text('Minimum ${mk(r.minOrder)}', style: T.small.fig),
               ],
             ),
           ),
@@ -837,7 +928,7 @@ class _Details extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Closed now. You can still order and schedule it for after ${r.opens}.',
+                      'Closed now. Have a look at the menu, and order from ${r.opens}.',
                       style: T.small.tint(Sw.text),
                     ),
                   ),
@@ -880,6 +971,75 @@ class _Details extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+/// When a branch is open through the week, and the dates that differ.
+class _HoursSheet extends StatefulWidget {
+  const _HoursSheet(this.r);
+  final Restaurant r;
+  @override
+  State<_HoursSheet> createState() => _HoursSheetState();
+}
+
+class _HoursSheetState extends State<_HoursSheet> {
+  late Future<OpeningHours> _hours = fetchHours(widget.r.branchPath!);
+
+  static const _days = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+
+  String _text(List<String> periods) =>
+      periods.isEmpty ? 'Closed' : periods.join(', ');
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _hours,
+    builder: (context, snap) {
+      final h = snap.data;
+      final today = DateTime.now().weekday;
+      return ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(Sw.pad, 20, Sw.pad, 24),
+        children: [
+          Text('Opening hours', style: T.heading),
+          const SizedBox(height: 4),
+          Text('${widget.r.name} · ${widget.r.area}', style: T.meta),
+          const SizedBox(height: 12),
+          if (snap.hasError) ...[
+            Text(apiErrorText(snap.error!), style: T.small),
+            const SizedBox(height: 16),
+            SwButton(
+              'Try again',
+              kind: BtnKind.secondary,
+              onPressed: () => setState(() {
+                _hours = fetchHours(widget.r.branchPath!);
+              }),
+            ),
+          ] else if (h == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else ...[
+            for (final (i, periods) in h.week.indexed)
+              InfoRow(_days[i], _text(periods), strong: i + 1 == today),
+            if (h.dates.isNotEmpty) ...[
+              const Hairline(vertical: 10),
+              Text('Different on', style: T.label),
+              for (final (date, periods) in h.dates)
+                InfoRow('${weekday(date)} ${dayMonth(date)}', _text(periods)),
+            ],
+          ],
+        ],
+      );
+    },
   );
 }
 

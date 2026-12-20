@@ -50,6 +50,7 @@ Future<Address?> addressHere() async {
     label: 'Current location',
     line: place.line,
     area: place.area,
+    city: place.city,
     at: at,
   );
 }

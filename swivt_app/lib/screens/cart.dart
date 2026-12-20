@@ -76,6 +76,12 @@ class CartScreen extends StatefulWidget {
 }
 
 class _CartScreenState extends State<CartScreen> {
+  /// Says so when the account didn't take the last change.
+  Future<void> _checkSaved() async {
+    final problem = await context.act.cartSaved;
+    if (problem != null && mounted) toast(context, problem);
+  }
+
   late final _note = TextEditingController(text: context.act.kitchenNote);
 
   @override
@@ -132,7 +138,9 @@ class _CartScreenState extends State<CartScreen> {
             return score(b).compareTo(score(a));
           });
     final c = s.coupon;
-    final d = s.discount(Fulfilment.delivery);
+    final d = s.discount(s.mode);
+    final pickup = s.mode == Fulfilment.pickup;
+    final problem = s.cartProblem;
 
     return Scaffold(
       body: Stack(
@@ -150,7 +158,9 @@ class _CartScreenState extends State<CartScreen> {
                     confirmLabel: 'Clear cart',
                     danger: true,
                   );
-                  if (ok && context.mounted) context.act.clearCart();
+                  if (!ok || !context.mounted) return;
+                  context.act.clearCart();
+                  _checkSaved();
                 },
                 child: Text('Clear', style: T.small),
               ),
@@ -165,7 +175,7 @@ class _CartScreenState extends State<CartScreen> {
                     children: [
                       for (final (i, l) in s.cart.indexed) ...[
                         if (i > 0) const Hairline(),
-                        _LineRow(l),
+                        _LineRow(l, changed: _checkSaved),
                       ],
                       const Hairline(),
                       InkWell(
@@ -189,6 +199,25 @@ class _CartScreenState extends State<CartScreen> {
                           ),
                         ),
                       ),
+                      if (problem != null) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 16,
+                              color: Sw.danger,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                problem,
+                                style: T.meta.tint(Sw.danger),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (short > 0) ...[
                         const SizedBox(height: 10),
                         Row(
@@ -329,13 +358,13 @@ class _CartScreenState extends State<CartScreen> {
                       Text('Summary', style: T.heading),
                       const SizedBox(height: 8),
                       InfoRow('Subtotal', mk(s.subtotal)),
-                      InfoRow(
-                        'Delivery fee',
-                        s.deliveryFee(Fulfilment.delivery) == 0
-                            ? 'Free'
-                            : mk(s.deliveryFee(Fulfilment.delivery)),
-                      ),
-                      InfoRow('Service fee', mk(AppStore.serviceFee)),
+                      if (!pickup)
+                        InfoRow(
+                          'Delivery fee',
+                          s.deliveryFee(s.mode) == 0
+                              ? 'Free'
+                              : mk(s.deliveryFee(s.mode)),
+                        ),
                       if (d > 0)
                         InfoRow(
                           'Promo ${c!.code}',
@@ -343,14 +372,12 @@ class _CartScreenState extends State<CartScreen> {
                           valueColor: Sw.success,
                         ),
                       const Hairline(vertical: 6),
-                      InfoRow(
-                        'Total',
-                        mk(s.total(Fulfilment.delivery)),
-                        strong: true,
-                      ),
+                      InfoRow('Total', mk(s.total(s.mode)), strong: true),
                       const SizedBox(height: 4),
                       Text(
-                        'Pickup orders pay no delivery fee. You choose at checkout.',
+                        pickup
+                            ? 'You pick this up at ${r.area}. You can change that at checkout.'
+                            : 'Pickup orders pay no delivery fee. You choose at checkout.',
                         style: T.meta,
                       ),
                     ],
@@ -365,7 +392,18 @@ class _CartScreenState extends State<CartScreen> {
               onPressed: short > 0
                   ? null
                   : () async {
-                      if (await needSignIn(context) && context.mounted) {
+                      if (!await needSignIn(context) || !context.mounted) {
+                        return;
+                      }
+                      final s = context.act;
+                      final problem = await s.cartSaved ?? s.cartProblem;
+                      if (!context.mounted) return;
+                      if (problem != null) {
+                        toast(context, problem);
+                        return;
+                      }
+                      // What the account had may have changed the cart.
+                      if (s.cart.isNotEmpty && s.subtotal >= s.minOrder) {
                         go(context, const CheckoutScreen());
                       }
                     },
@@ -378,8 +416,14 @@ class _CartScreenState extends State<CartScreen> {
 }
 
 class _LineRow extends StatelessWidget {
-  const _LineRow(this.l);
+  const _LineRow(this.l, {required this.changed});
   final CartLine l;
+  final VoidCallback changed;
+
+  Future<void> _edit(BuildContext context) async {
+    await openItemSheet(context, l.item, line: l);
+    changed();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -388,31 +432,46 @@ class _LineRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PlateArt(
-            kind: l.item.kind,
-            image: l.item.image,
-            seed: l.item.seed,
-            width: 56,
-            height: 56,
-            radius: 12,
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l.item.name, style: T.label),
-                if (l.detail.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(l.detail, style: T.meta),
+            child: InkWell(
+              // Back to the dish's choices, unless it has left the menu.
+              onTap: l.item.available ? () => _edit(context) : null,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PlateArt(
+                    kind: l.item.kind,
+                    image: l.item.image,
+                    seed: l.item.seed,
+                    width: 56,
+                    height: 56,
+                    radius: 12,
+                    dim: l.refusal != null,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l.item.name, style: T.label),
+                        if (l.detail.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(l.detail, style: T.meta),
+                        ],
+                        if (l.note.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text('"${l.note}"', style: T.meta),
+                        ],
+                        const SizedBox(height: 6),
+                        if (l.refusal != null)
+                          Text(l.refusal!, style: T.meta.tint(Sw.danger))
+                        else
+                          Text(mk(l.total), style: T.small.tint(Sw.text).fig),
+                      ],
+                    ),
+                  ),
                 ],
-                if (l.note.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text('"${l.note}"', style: T.meta),
-                ],
-                const SizedBox(height: 6),
-                Text(mk(l.total), style: T.small.tint(Sw.text).fig),
-              ],
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -420,7 +479,10 @@ class _LineRow extends StatelessWidget {
             value: l.qty,
             min: 0,
             compact: true,
-            onChanged: (v) => context.act.setQty(l, v),
+            onChanged: (v) {
+              context.act.setQty(l, v);
+              changed();
+            },
           ),
         ],
       ),

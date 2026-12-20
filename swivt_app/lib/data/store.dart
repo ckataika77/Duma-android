@@ -176,7 +176,18 @@ class AppStore extends ChangeNotifier {
     signedIn = true;
     _saveSession();
     notifyListeners();
+    unawaited(_syncAccount());
   }
+
+  /// Brings in what the account keeps, adding what was made before signing in.
+  Future<void> _syncAccount() async {
+    await loadAddresses();
+    await _saveCart();
+  }
+
+  /// Changes at every sign-out, so a late answer for one customer is never
+  /// shown to the next.
+  int _session = 0;
 
   void _applyUser(Map<String, dynamic> user) {
     name = user['name'] as String;
@@ -252,6 +263,7 @@ class AppStore extends ChangeNotifier {
       _applyUser(reply['data'] as Map<String, dynamic>);
       _saveSession();
       notifyListeners();
+      await _syncAccount();
     } on ApiException catch (e) {
       if (e.status == 401 && _token == token) signOut();
     } catch (e) {
@@ -272,7 +284,12 @@ class AppStore extends ChangeNotifier {
     phoneVerified = false;
     emailVerified = false;
     signedIn = false;
-    clearCart(notify: false);
+    _session++;
+    _emptyCart();
+    _forgetSavedCart();
+    // The account keeps its addresses; only where the phone is stays.
+    addresses.removeWhere((a) => a.id != 'current');
+    if (address == null) selectedAddressId = addresses.firstOrNull?.id;
     // The next person on this phone must not see any of this.
     for (final t in _timers) {
       t.cancel();
@@ -337,7 +354,22 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void saveAddress(Address a) {
+  /// Saves [a] to the account, or on this phone before signing in, and
+  /// delivers there. Where the phone is stays on the phone. Throws what
+  /// [account] throws.
+  Future<Address> saveAddress(Address a) async {
+    if (signedIn && a.id != 'current' && a.at != null) {
+      final id = a.apiId;
+      final reply = await (id == null
+          ? account('POST', 'me/addresses', a.toApi())
+          : account('PATCH', 'me/addresses/$id', a.toApi()));
+      a = Address.fromApi(reply['data'] as Map<String, dynamic>);
+    }
+    _keepAddress(a);
+    return a;
+  }
+
+  void _keepAddress(Address a) {
     final i = addresses.indexWhere((x) => x.id == a.id);
     if (i >= 0) {
       addresses[i] = a;
@@ -349,13 +381,70 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void deleteAddress(String id) {
+  /// Throws what [account] throws.
+  Future<void> deleteAddress(String id) async {
+    if (signedIn && int.tryParse(id) != null) {
+      try {
+        await account('DELETE', 'me/addresses/$id');
+      } on ApiException catch (e) {
+        // Already deleted, on another device.
+        if (e.status != 404) rethrow;
+      }
+    }
     addresses.removeWhere((a) => a.id == id);
     if (selectedAddressId == id) {
       selectedAddressId = addresses.isEmpty ? null : addresses.first.id;
     }
     _saveSession();
     notifyListeners();
+  }
+
+  /// Makes [id] the address a new phone starts with. Throws what [account]
+  /// throws.
+  Future<void> setDefaultAddress(String id) async {
+    await account('PUT', 'me/addresses/$id/default');
+    await loadAddresses();
+  }
+
+  /// Reads the account's addresses, first adding any saved on this phone
+  /// before signing in. Offline, the ones already here stay.
+  Future<void> loadAddresses() async {
+    if (!signedIn) return;
+    final session = _session;
+    try {
+      for (final a in [...addresses]) {
+        if (a.apiId != null || a.id == 'current' || a.at == null) continue;
+        final reply = await account('POST', 'me/addresses', a.toApi());
+        if (session != _session) return;
+        final saved = Address.fromApi(reply['data'] as Map<String, dynamic>);
+        final i = addresses.indexWhere((x) => x.id == a.id);
+        if (i >= 0) addresses[i] = saved;
+        if (selectedAddressId == a.id) selectedAddressId = saved.id;
+      }
+    } catch (e) {
+      // The account is full, or the API can't be reached: it stays here.
+      debugPrint('Address not added to the account: $e');
+    }
+    try {
+      final list = (await account('GET', 'me/addresses'))['data'] as List;
+      if (session != _session) return;
+      final saved = [
+        for (final j in list) Address.fromApi(j as Map<String, dynamic>),
+      ];
+      addresses
+        ..removeWhere((a) => a.apiId != null)
+        ..addAll(saved);
+      if (address == null) {
+        selectedAddressId =
+            (saved.where((a) => a.isDefault).firstOrNull ??
+                    addresses.firstOrNull)
+                ?.id;
+      }
+      _saveSession();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Addresses not read: $e');
+    }
   }
 
   // ───────────────────────── Saved payment methods
@@ -402,29 +491,55 @@ class AppStore extends ChangeNotifier {
   }
 
   // ───────────────────────── Cart
-  static const serviceFee = 300;
-
   Restaurant? cartRestaurant;
 
-  /// Reads the restaurants that deliver to the chosen address, and their
-  /// menus. False when the server couldn't be reached; what was on screen
-  /// stays.
+  /// Whether Home lists places that deliver, or ones to pick up from.
+  Fulfilment browsing = Fulfilment.delivery;
+
+  /// How the cart will reach the customer.
+  Fulfilment mode = Fulfilment.delivery;
+
+  void setMode(Fulfilment value) {
+    if (mode == value) return;
+    mode = value;
+    notifyListeners();
+    _saveCart();
+  }
+
+  /// Reads the restaurants that deliver to the chosen address, or that food
+  /// can be picked up from around it, and their menus. False when the server
+  /// couldn't be reached; what was on screen stays.
   Future<bool> refreshCatalog() async {
     try {
-      final c = await fetchCatalog(address?.at ?? homePin);
+      final c = await fetchCatalog(address?.at ?? homePin, browsing);
       // The hosted API has no restaurants yet. Until it first sends some, the
       // bundled brands stay; after that, none means none deliver here.
       if (c.restaurants.isEmpty && identical(restaurants, demoRestaurants)) {
         return true;
       }
+      final before = cartRestaurant;
+      final cartMenu = before == null ? <MenuItem>[] : itemsFor(before.id);
       restaurants = c.restaurants;
       menu = c.menu;
       categories = c.categories;
-      // The fee and minimum may differ for a new address.
-      cartRestaurant =
-          restaurants.where((r) => r.id == cartRestaurant?.id).firstOrNull ??
-          cartRestaurant;
+      otherRestaurants = [];
+      if (before != null) {
+        // The fee and minimum may differ for a new address. Another branch
+        // of the same restaurant is another kitchen, so the cart stays put.
+        cartRestaurant =
+            restaurants
+                .where(
+                  (r) => r.id == before.id && r.branchPath == before.branchPath,
+                )
+                .firstOrNull ??
+            before;
+        if (!restaurants.any((r) => r.id == before.id)) {
+          otherRestaurants = [before];
+          menu = [...menu, ...cartMenu];
+        }
+      }
       notifyListeners();
+      if (!_cartRead) unawaited(_saveCart());
       return true;
     } catch (e) {
       debugPrint('Catalogue failed: $e');
@@ -463,9 +578,14 @@ class AppStore extends ChangeNotifier {
   /// Asks the API what delivering the cart costs now. Offline, what is known
   /// stays.
   Future<void> refreshQuote() async {
+    if (signedIn && cartRestaurant?.branchId != null) {
+      // The saved cart is priced for the address along with its dishes.
+      _cartFresh = false;
+      await _saveCart();
+    }
     final r = cartRestaurant;
     final key = _quoteKey;
-    if (r == null) return;
+    if (r == null || _quoteFor == key) return;
     try {
       final q = await fetchQuote(r, key.$2);
       // Another address or restaurant was chosen meanwhile.
@@ -485,8 +605,34 @@ class AppStore extends ChangeNotifier {
   }
 
   /// The least the cart's restaurant takes an order for.
-  int get minOrder =>
-      (delivers ? quote?.minOrder : null) ?? cartRestaurant?.minOrder ?? 0;
+  int get minOrder => mode == Fulfilment.pickup
+      ? _pickupMinimum ?? 0
+      : (delivers ? quote?.minOrder : null) ?? cartRestaurant?.minOrder ?? 0;
+
+  /// The least for pickup, once the API has said.
+  int? _pickupMinimum;
+
+  /// Why the cart can't be ordered as it is, or null when nothing is wrong.
+  String? get cartProblem {
+    final r = cartRestaurant;
+    if (r == null) return null;
+    if (_branchRefusal != null) return _refusalText(r, _branchRefusal!, mode);
+    return cart.any((l) => l.refusal != null)
+        ? 'Change or remove what isn’t available to go on'
+        : null;
+  }
+
+  String? _branchRefusal;
+
+  static String _refusalText(Restaurant r, String reason, Fulfilment mode) =>
+      switch (reason) {
+        'closed' => '${r.name} is closed now',
+        'not_offered' =>
+          mode == Fulfilment.pickup
+              ? '${r.name} doesn’t offer pickup'
+              : '${r.name} doesn’t deliver',
+        _ => '${r.name} isn’t taking orders right now',
+      };
 
   int discount(Fulfilment m) {
     final c = coupon;
@@ -501,24 +647,40 @@ class AppStore extends ChangeNotifier {
     };
   }
 
-  int fee(Fulfilment m) => cart.isEmpty ? 0 : serviceFee;
-  int total(Fulfilment m) => subtotal + deliveryFee(m) + fee(m) - discount(m);
+  int total(Fulfilment m) => subtotal + deliveryFee(m) - discount(m);
 
   AddResult addToCart(CartLine line, {bool replace = false}) {
     final r = restaurantById(line.item.restaurantId);
-    if (cart.isNotEmpty && cartRestaurant?.id != r.id) {
+    final was = cartRestaurant;
+    if (cart.isNotEmpty &&
+        (was?.id != r.id || was?.branchPath != r.branchPath)) {
       if (!replace) return AddResult.otherRestaurant;
-      clearCart(notify: false);
+      _emptyCart();
     }
+    if (cart.isEmpty) mode = browsing;
     cartRestaurant = r;
     final existing = cart.where((l) => l.key == line.key);
     if (existing.isNotEmpty) {
-      existing.first.qty += line.qty;
+      existing.first.qty = min(existing.first.qty + line.qty, CartLine.maxQty);
     } else {
       cart.add(line);
     }
     notifyListeners();
+    _saveCart();
     return AddResult.added;
+  }
+
+  /// Gives a line in the cart the choices of [to].
+  void changeLine(CartLine line, CartLine to) {
+    line
+      ..size = to.size
+      ..extras = to.extras
+      ..note = to.note
+      ..qty = to.qty
+      ..priced = null
+      ..refusal = null;
+    notifyListeners();
+    _saveCart();
   }
 
   void setQty(CartLine line, int qty) {
@@ -527,17 +689,406 @@ class AppStore extends ChangeNotifier {
     } else {
       line.qty = qty;
     }
-    if (cart.isEmpty) clearCart(notify: false);
+    if (cart.isEmpty) _emptyCart();
     notifyListeners();
+    _saveCart();
   }
 
-  void clearCart({bool notify = true}) {
+  void clearCart() {
+    _emptyCart();
+    notifyListeners();
+    _saveCart();
+  }
+
+  void _emptyCart() {
     cart.clear();
     cartRestaurant = null;
     coupon = null;
     cutlery = false;
     kitchenNote = '';
-    if (notify) notifyListeners();
+    _branchRefusal = null;
+    _pickupMinimum = null;
+  }
+
+  // ───────────────────────── The account's cart
+  // The API keeps one cart per customer. Changes show here at once, then
+  // [_push] sends whatever differs, one request at a time: the API numbers
+  // every change, and refuses one made to an older cart.
+
+  /// The number of the cart the API has. Null when it has none.
+  int? _cartVersion;
+  int? _cartBranch;
+  Fulfilment? _cartMode;
+
+  /// Each line as the API last had it: what was sent, and a copy to put back.
+  final _savedLines = <int, (Json, CartLine)>{};
+  Restaurant? _savedKitchen;
+
+  /// Whether the account's cart was read since signing in.
+  bool _cartRead = false;
+
+  /// False when it should be read again before the next change.
+  bool _cartFresh = false;
+  Future<String?>? _saving;
+
+  /// Waits for the last change to be saved to the account. Gives what went
+  /// wrong, or null; the cart then shows what the account has.
+  Future<String?> get cartSaved => _saving ?? Future.value();
+
+  Future<String?> _saveCart() =>
+      signedIn ? _saving ??= _push(_session) : Future.value();
+
+  void _forgetSavedCart() {
+    _cartVersion = _cartBranch = _cartMode = null;
+    _savedLines.clear();
+    _savedKitchen = null;
+    _cartRead = _cartFresh = false;
+    _saving = null;
+    mode = browsing = Fulfilment.delivery;
+  }
+
+  Future<String?> _push(int session) async {
+    // Changes made together are sent together.
+    await Future<void>.value();
+    try {
+      _refused = null;
+      while (session == _session && await _pushOne(session)) {}
+      return _refused;
+    } catch (e) {
+      if (session != _session) return null;
+      final problem = _cartError(e);
+      try {
+        await _readCart(session);
+      } catch (_) {
+        if (session != _session) return null;
+        _putCartBack();
+      }
+      return problem;
+    } finally {
+      if (session == _session) {
+        _saving = null;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Why a dish was left out while the rest were saved.
+  String? _refused;
+
+  /// The address the API works delivery out for, when it is a saved one.
+  int? get _cartAddress => mode == Fulfilment.delivery ? address?.apiId : null;
+
+  Future<Json?> _askCart(
+    int session,
+    String method,
+    String path, [
+    Json? body,
+  ]) async {
+    final reply = await account(method, path, body);
+    if (session != _session) throw StateError('Signed out');
+    return reply['data'] as Json?;
+  }
+
+  Future<Json?> _getCart(int session) {
+    final at = _cartAddress;
+    return _askCart(
+      session,
+      'GET',
+      at == null ? 'cart' : 'cart?address_id=$at',
+    );
+  }
+
+  /// Sends one difference between this cart and the account's. False when
+  /// there is none.
+  Future<bool> _pushOne(int session) async {
+    if (!_cartRead) {
+      await _joinCart(session);
+      return true;
+    }
+    if (!_cartFresh) {
+      final c = await _getCart(session);
+      _cartFresh = true;
+      if (c?['version'] == _cartVersion) {
+        if (c != null) _apply(c);
+      } else {
+        final unsaved = _unsaved;
+        await _adopt(c);
+        if (unsaved) throw const ApiException(409, '', 'stale_resource');
+      }
+      return true;
+    }
+    final r = cartRestaurant;
+    if (r == null || cart.isEmpty) {
+      if (_cartVersion == null) return false;
+      await _askCart(session, 'DELETE', 'cart', {'version': _cartVersion});
+      _cartVersion = _cartBranch = _cartMode = null;
+      _savedLines.clear();
+      return true;
+    }
+    final branch = r.branchId;
+    // Bundled restaurants aren't in the API, so their cart stays here.
+    if (branch == null) return false;
+
+    final at = _cartAddress;
+    Future<Json> send(String method, String path, [Json? body]) async =>
+        (await _askCart(session, method, path, {
+          'version': _cartVersion,
+          ...?body,
+          'address_id': ?at,
+        }))!;
+
+    if (branch != _cartBranch || mode != _cartMode) {
+      final moved = branch != _cartBranch;
+      final reply = await send('PUT', 'cart', {
+        'branch_id': branch,
+        'channel': mode.name,
+      });
+      if (moved) {
+        // Another branch is a new, empty cart.
+        _savedLines.clear();
+        for (final l in cart) {
+          l.id = null;
+        }
+        _savedKitchen = r;
+      }
+      _apply(reply);
+      return true;
+    }
+    for (final id in [..._savedLines.keys]) {
+      if (cart.any((l) => l.id == id)) continue;
+      final reply = await send('DELETE', 'cart/lines/$id');
+      _savedLines.remove(id);
+      _apply(reply);
+      return true;
+    }
+    for (final l in [...cart]) {
+      final now = lineToApi(l);
+      final id = l.id;
+      if (id == null) {
+        final copy = l.snapshot();
+        final Json reply;
+        try {
+          reply = await send('POST', 'cart/lines', {
+            'item_id': l.item.apiId,
+            ...now,
+          });
+        } on ApiException catch (e) {
+          if (e.status != 404 && e.status != 422) rethrow;
+          // Only this dish is the problem; the others can still be saved.
+          _refused = '${l.item.name} wasn’t added. ${_cartError(e)}';
+          cart.remove(l);
+          return true;
+        }
+        final added = [
+          for (final j in reply['lines'] as List) j['id'] as int,
+        ].firstWhere((x) => !_savedLines.containsKey(x));
+        l.id = copy.id = added;
+        _savedLines[added] = (now, copy);
+        _apply(reply);
+        return true;
+      }
+      final before = _savedLines[id]!.$1;
+      final changes = {
+        for (final MapEntry(:key, :value) in now.entries)
+          if (jsonEncode(value) != jsonEncode(before[key])) key: value,
+      };
+      if (changes.isEmpty) continue;
+      final copy = l.snapshot();
+      final reply = await send('PATCH', 'cart/lines/$id', changes);
+      _savedLines[id] = (now, copy);
+      _apply(reply);
+      return true;
+    }
+    return false;
+  }
+
+  bool get _unsaved =>
+      cart.length != _savedLines.length ||
+      cart.any(
+        (l) =>
+            l.id == null ||
+            jsonEncode(lineToApi(l)) != jsonEncode(_savedLines[l.id]?.$1),
+      );
+
+  /// The first look at the account's cart. One filled before signing in is
+  /// kept: it joins the account's when both are from the same branch, and
+  /// takes its place otherwise.
+  Future<void> _joinCart(int session) async {
+    final c = await _getCart(session);
+    _cartRead = _cartFresh = true;
+    final r = cartRestaurant;
+    if (cart.isEmpty || r == null) return _adopt(c);
+    if (c == null || r.branchId == null) return;
+    _cartVersion = c['version'] as int;
+    _cartBranch = c['branch']['id'] as int;
+    _cartMode = Fulfilment.values.byName(c['channel'] as String);
+    if (_cartBranch != r.branchId) return;
+    _savedKitchen = r;
+    final here = [...cart];
+    for (final j in (c['lines'] as List).cast<Json>()) {
+      final saved = lineFromApi(j, itemsFor(r.id), r);
+      _savedLines[saved.id!] = (lineToApi(saved), saved.snapshot());
+      final same = here.where((l) => l.id == null && l.key == saved.key);
+      if (same.isEmpty) {
+        cart.add(saved);
+      } else {
+        same.first
+          ..qty = min(same.first.qty + saved.qty, CartLine.maxQty)
+          ..id = saved.id;
+      }
+    }
+    _apply(c);
+  }
+
+  Future<void> _readCart(int session) async {
+    final c = await _getCart(session);
+    _cartRead = _cartFresh = true;
+    await _adopt(c);
+  }
+
+  /// Shows the account's cart in place of the one here.
+  Future<void> _adopt(Json? c) async {
+    if (c == null) {
+      // A bundled restaurant's cart is only ever here.
+      if (cartRestaurant?.branchId != null) _emptyCart();
+      _cartVersion = _cartBranch = _cartMode = null;
+      _savedLines.clear();
+      notifyListeners();
+      return;
+    }
+    final session = _session;
+    final channel = Fulfilment.values.byName(c['channel'] as String);
+    final slug = c['restaurant']['slug'] as String;
+    final branch = c['branch']['id'] as int;
+    final path = '$slug/branches/$branch';
+    final near = [
+      ...restaurants,
+      ...otherRestaurants,
+      ?cartRestaurant,
+    ].where((r) => r.branchPath == path).firstOrNull;
+    var r = near;
+    var items = near == null ? const <MenuItem>[] : itemsFor(near.id);
+    if (r == null) {
+      final at = address?.at ?? homePin;
+      try {
+        (r, items) = await fetchKitchen(slug, branch, at, channel);
+      } catch (e) {
+        debugPrint('The cart’s restaurant could not be read: $e');
+        r = _kitchenNamed(c, path);
+      }
+      if (session != _session) return;
+      if (!restaurants.any((x) => x.id == r!.id)) {
+        final kitchen = r;
+        otherRestaurants = [kitchen];
+        menu = [...menu.where((m) => m.restaurantId != kitchen.id), ...items];
+      }
+    }
+    final keep = cartRestaurant?.branchPath == path;
+    if (!keep) _emptyCart();
+    cartRestaurant = r;
+    mode = channel;
+    cart.clear();
+    _savedLines.clear();
+    _savedKitchen = r;
+    for (final j in (c['lines'] as List).cast<Json>()) {
+      final l = lineFromApi(j, items, r);
+      cart.add(l);
+      _savedLines[l.id!] = (lineToApi(l), l.snapshot());
+    }
+    _apply(c);
+    if (cart.isEmpty) _emptyCart();
+  }
+
+  /// The cart's restaurant when only its name is known.
+  Restaurant _kitchenNamed(Json c, String path) => Restaurant(
+    id: path,
+    name: c['restaurant']['name'] as String,
+    cuisine: '',
+    area: c['branch']['name'] as String,
+    about: '',
+    etaMin: 20,
+    etaMax: 30,
+    deliveryFee: 0,
+    minOrder: 0,
+    distanceKm: 0,
+    opens: '08:00',
+    closes: '20:00',
+    kind: DishKind.rice,
+    categoryIds: const [],
+    seed: 1,
+    open: false,
+    branchPath: path,
+  );
+
+  /// Takes the prices and refusals from a reply, and the cart's new number.
+  void _apply(Json c) {
+    _cartVersion = c['version'] as int;
+    _cartBranch = c['branch']['id'] as int;
+    _cartMode = Fulfilment.values.byName(c['channel'] as String);
+    for (final j in (c['lines'] as List).cast<Json>()) {
+      final l = cart.where((l) => l.id == j['id']).firstOrNull;
+      final saved = _savedLines[j['id']];
+      if (l == null || saved == null) continue;
+      final price = kwachaFromApi(j['unit_price_minor']);
+      final refusal = (j['refusal'] as Json?)?['message'] as String?;
+      saved.$2
+        ..priced = price
+        ..refusal = refusal;
+      final now = lineToApi(l)..remove('quantity');
+      final sent = {...saved.$1}..remove('quantity');
+      // Not for a line that was changed again meanwhile.
+      if (jsonEncode(now) != jsonEncode(sent)) continue;
+      l
+        ..priced = price
+        ..refusal = refusal;
+    }
+    final quote = c['quote'] as Json?;
+    final branch = quote?['branch'] as Json?;
+    _branchRefusal = branch?['accepting'] == false
+        ? branch!['reason'] as String? ?? 'closed'
+        : null;
+    if (_cartMode == Fulfilment.pickup) {
+      _pickupMinimum = kwachaFromApi(quote?['minimum_order_minor']);
+    }
+    final delivery = quote?['delivery'] as Json?;
+    if (delivery != null && delivery['address_id'] == address?.apiId) {
+      _quote = quoteFromApi(delivery);
+      _quoteFor = _quoteKey;
+    }
+    notifyListeners();
+  }
+
+  /// Undoes what could not be saved, when the API can't be asked either.
+  void _putCartBack() {
+    _cartFresh = false;
+    if (!_cartRead) return;
+    final saved = [for (final (_, l) in _savedLines.values) l.snapshot()];
+    if (saved.isEmpty || _savedKitchen == null) {
+      if (cartRestaurant?.branchId != null) _emptyCart();
+      return;
+    }
+    cart
+      ..clear()
+      ..addAll(saved);
+    cartRestaurant = _savedKitchen;
+    mode = _cartMode ?? mode;
+  }
+
+  String _cartError(Object e) {
+    final r = cartRestaurant;
+    if (e is! ApiException) return apiErrorText(e);
+    return switch (e.code) {
+      'stale_resource' =>
+        'Your cart was changed on another device. Check it and try again',
+      'branch_not_accepting' when r != null => _refusalText(r, e.reason, mode),
+      'channel_not_offered' when r != null => _refusalText(
+        r,
+        'not_offered',
+        mode,
+      ),
+      _ when e.status == 404 => 'That is no longer on the menu',
+      _ => e.message,
+    };
   }
 
   void setCutlery(bool v) {
@@ -570,11 +1121,13 @@ class AppStore extends ChangeNotifier {
 
   /// Puts a past order's dishes back in the cart, replacing what is there.
   void reorder(Order o) {
-    clearCart(notify: false);
+    _emptyCart();
     cartRestaurant = o.restaurant;
+    mode = o.mode;
     cart.addAll(o.lines.where((l) => l.item.available).map((l) => l.copy()));
     if (cart.isEmpty) cartRestaurant = null;
     notifyListeners();
+    _saveCart();
   }
 
   // ───────────────────────── Wallet and points
@@ -672,7 +1225,6 @@ class AppStore extends ChangeNotifier {
       pay: pay,
       subtotal: subtotal,
       deliveryFee: deliveryFee(mode),
-      serviceFee: fee(mode),
       discount: discount(mode),
       walletUsed: walletUsed,
       placedAt: now,
@@ -690,7 +1242,7 @@ class AppStore extends ChangeNotifier {
       walletTx.insert(0, WalletTx('Order ${o.id}', r.name, -walletUsed, now));
     }
     orders.insert(0, o);
-    clearCart(notify: false);
+    clearCart();
     _notify(
       'Order placed',
       '${r.name} has your order ${o.id}',

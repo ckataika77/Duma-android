@@ -249,7 +249,7 @@ class _LocationPickerScreenState extends State<_LocationPickerScreen> {
         looked.area == placeFromGoogle(const []).area) {
       return;
     }
-    setState(() => _place = Place(place.name, looked.area));
+    setState(() => _place = Place(place.name, looked.area, looked.city));
   }
 
   Future<void> _lookUp(LatLng at) async {

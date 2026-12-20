@@ -3,6 +3,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:swivt_app/data/api.dart';
 import 'package:swivt_app/data/catalog.dart';
 import 'package:swivt_app/data/fake_data.dart';
+import 'package:swivt_app/data/models.dart';
 
 Json card(String slug, String name, {bool open = true}) => {
   'slug': slug,
@@ -43,9 +44,12 @@ Json menuOf(List<Json> variants, {bool inWindow = true}) => {
   'modifier_groups': [
     {
       'id': 7,
+      'name': 'Sides',
+      'min_selections': 1,
+      'max_selections': 2,
       'options': [
-        {'name': 'Chips', 'price_minor': 120000, 'available': true},
-        {'name': 'Salad', 'price_minor': 90000, 'available': false},
+        {'id': 71, 'name': 'Chips', 'price_minor': 120000, 'available': true},
+        {'id': 72, 'name': 'Salad', 'price_minor': 90000, 'available': false},
       ],
     },
   ],
@@ -154,7 +158,12 @@ void main() {
       [for (final s in m.sizes) (s.name, s.price)],
       [('Regular', 0), ('Large', 1500)],
     );
-    expect([for (final e in m.extras) (e.name, e.price)], [('Chips', 1200)]);
+    final sides = m.groups.single;
+    expect((sides.id, sides.name, sides.min, sides.max), (7, 'Sides', 1, 1));
+    expect(
+      [for (final o in sides.options) (o.id, o.name, o.price)],
+      [(71, 'Chips', 1200)],
+    );
     expect(m.allergens, ['fish']);
     expect(m.available, isTrue);
   });
@@ -169,6 +178,65 @@ void main() {
     final out = variant('Standard', 300000, available: false);
     final m = menuFromApi(menuOf([out]), r).single;
     expect((m.available, m.price), (false, 3000));
+  });
+
+  test('the suggested size is kept, and a needed choice that is sold out', () {
+    final r = restaurantFromApi(card('new-place', 'New Place'));
+    final j = menuOf([
+      {...variant('Small', 300000), 'id': 1, 'is_default': false},
+      {...variant('Large', 500000), 'id': 2, 'is_default': true},
+    ]);
+    final m = menuFromApi(j, r).single;
+    expect((m.apiId, m.defaultSize?.id), (9, 2));
+    ((j['modifier_groups'] as List).first['options'] as List)
+            .first['available'] =
+        false;
+    expect(menuFromApi(j, r).single.available, isFalse);
+  });
+
+  test('a place that only offers pickup says so', () {
+    final c = card('new-place', 'New Place');
+    (c['best_branch'] as Json)
+      ..['delivery_quote'] = null
+      ..['preparation_minutes'] = 25;
+    (c['best_branch']['availability'] as Json)['pickup'] = {'accepting': true};
+    final r = restaurantFromApi(c, mode: Fulfilment.pickup);
+    expect(
+      (r.delivers, r.open, r.etaMin, r.feeText),
+      (false, true, 25, 'Pickup only'),
+    );
+  });
+
+  test('opening hours read by day, with the dates that differ', () {
+    final h = hoursFromApi({
+      'weekly_hours': [
+        {
+          'day_of_week': 1,
+          'periods': [
+            {'opens_at': '08:00', 'closes_at': '20:00'},
+          ],
+        },
+      ],
+      'special_hours': {
+        'dates': [
+          {'date': '2026-12-25', 'closed': true, 'periods': <Json>[]},
+        ],
+      },
+    });
+    expect(h.week, hasLength(7));
+    expect(h.week.first, ['08:00–20:00']);
+    expect(h.week.last, isEmpty);
+    expect(h.dates.single.$1, DateTime(2026, 12, 25));
+    expect(h.dates.single.$2, isEmpty);
+  });
+
+  test('an error about cart lines keeps its code and message', () {
+    final e = ApiException.fromBody(
+      422,
+      '{"message":"Sold out.","code":"selection_not_valid",'
+      '"errors":{"lines":[{"line_id":1,"code":"item_unavailable"}]}}',
+    );
+    expect((e.code, e.message), ('selection_not_valid', 'Sold out.'));
   });
 
   test('only a development server has its picture links moved', () {

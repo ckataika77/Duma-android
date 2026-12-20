@@ -1,8 +1,11 @@
+import 'dart:math';
+
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'api.dart';
 import 'fake_data.dart';
 import 'models.dart';
+import 'trip.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -15,10 +18,14 @@ class Catalog {
   final List<FoodCategory> categories;
 }
 
-/// Every restaurant that delivers to [to], with its menu. Home searches
+/// Every restaurant that delivers to [to], or that food can be picked up from
+/// around there, with its menu. Home searches
 /// dishes and shows popular ones, so it needs every menu up front: one
 /// request each, until the API has a search of its own.
-Future<Catalog> fetchCatalog(LatLng to) async {
+Future<Catalog> fetchCatalog(
+  LatLng to, [
+  Fulfilment mode = Fulfilment.delivery,
+]) async {
   // Food still shows without its categories.
   final cuisines = apiGet('catalog/cuisines')
       .then((r) => r['data'] as List<dynamic>)
@@ -28,7 +35,7 @@ Future<Catalog> fetchCatalog(LatLng to) async {
     final reply = await apiGet('catalog/restaurants', {
       'lat': to.latitude.toStringAsFixed(6),
       'lng': to.longitude.toStringAsFixed(6),
-      'fulfilment': 'delivery',
+      'fulfilment': mode.name,
       'per_page': '100',
       'page': '$page',
     });
@@ -51,7 +58,7 @@ Future<Catalog> fetchCatalog(LatLng to) async {
   final menu = <MenuItem>[];
   for (final (i, card) in cards.indexed) {
     if (menus[i] == null) continue;
-    final r = restaurantFromApi(card);
+    final r = restaurantFromApi(card, mode: mode, from: to);
     final items = menuFromApi(menus[i]!, r);
     if (items.isEmpty) continue;
     restaurants.add(r);
@@ -61,6 +68,68 @@ Future<Catalog> fetchCatalog(LatLng to) async {
     restaurants,
     menu,
     categoriesFrom(await cuisines, restaurants),
+  );
+}
+
+/// One branch with its menu, for a cart from a place that isn't in the list
+/// around the chosen address.
+Future<(Restaurant, List<MenuItem>)> fetchKitchen(
+  String slug,
+  int branchId,
+  LatLng to,
+  Fulfilment mode,
+) async {
+  final path = 'catalog/restaurants/$slug';
+  final (kitchen, menu, quote) = await (
+    apiGet(path),
+    apiGet('$path/branches/$branchId/menu'),
+    apiGet('$path/branches/$branchId/delivery-quote', {
+          'lat': to.latitude.toStringAsFixed(6),
+          'lng': to.longitude.toStringAsFixed(6),
+        })
+        .then<Object?>((r) => r['data'])
+        // A branch that doesn't deliver has no quote.
+        .catchError((Object _) => null),
+  ).wait;
+  final data = menu['data'] as Json;
+  final r = restaurantFromApi(
+    {
+      ...kitchen['data'] as Json,
+      'best_branch': {...data['branch'] as Json, 'delivery_quote': quote},
+    },
+    mode: mode,
+    from: to,
+  );
+  return (r, menuFromApi(data, r));
+}
+
+/// A branch's opening hours: the week, then the dates that differ.
+class OpeningHours {
+  const OpeningHours(this.week, this.dates);
+
+  /// Monday first. A day without periods is closed.
+  final List<List<String>> week;
+  final List<(DateTime, List<String>)> dates;
+}
+
+Future<OpeningHours> fetchHours(String branchPath) async =>
+    hoursFromApi((await apiGet('catalog/restaurants/$branchPath'))['data']);
+
+OpeningHours hoursFromApi(Json j) {
+  List<String> periods(Object? list) => [
+    for (final p in (list as List).cast<Json>())
+      '${p['opens_at']}–${p['closes_at']}',
+  ];
+  final days = {
+    for (final d in (j['weekly_hours'] as List).cast<Json>())
+      d['day_of_week'] as int: periods(d['periods']),
+  };
+  return OpeningHours(
+    [for (var day = 1; day <= 7; day++) days[day] ?? const []],
+    [
+      for (final d in (j['special_hours']['dates'] as List).cast<Json>())
+        (DateTime.parse(d['date'] as String), periods(d['periods'])),
+    ],
   );
 }
 
@@ -132,15 +201,24 @@ String? _clock(String? iso) => iso == null
 ///
 /// The API has no brand styling. A bundled restaurant keeps the app's own, and
 /// its id; any other is shown without it.
-Restaurant restaurantFromApi(Json j) {
+Restaurant restaurantFromApi(
+  Json j, {
+  Fulfilment mode = Fulfilment.delivery,
+  LatLng? from,
+}) {
   final slug = j['slug'] as String;
   final branch = j['best_branch'] as Json;
-  final quote = branch['delivery_quote'] as Json;
+  final quote = branch['delivery_quote'] as Json?;
+  final delivers = quote != null && quote['fee_minor'] != null;
+  final at = _point(branch['latitude'], branch['longitude']);
   final availability = branch['availability'] as Json;
   final cuisines = (j['cuisines'] as List).cast<Json>();
   final demo = demoRestaurants.where((r) => _slug(r.name) == slug).firstOrNull;
   final categoryIds = [for (final c in cuisines) c['slug'] as String];
-  final eta = quote['estimated_minutes'] as int;
+  final eta =
+      quote?['estimated_minutes'] as int? ??
+      branch['preparation_minutes'] as int? ??
+      20;
   return Restaurant(
     id: demo?.id ?? slug,
     name: j['name'] as String,
@@ -150,9 +228,13 @@ Restaurant restaurantFromApi(Json j) {
     about: j['description'] as String? ?? '',
     etaMin: eta,
     etaMax: eta + 10,
-    deliveryFee: _kwacha(quote['fee_minor']),
-    minOrder: _kwacha(quote['minimum_order_minor']),
-    distanceKm: (quote['distance_m'] as int) / 1000,
+    deliveryFee: delivers ? _kwacha(quote['fee_minor']) : 0,
+    minOrder: _kwacha(quote?['minimum_order_minor'] ?? 0),
+    distanceKm: quote?['distance_m'] != null
+        ? (quote!['distance_m'] as int) / 1000
+        : at != null && from != null
+        ? double.parse(distanceKm(from, at).toStringAsFixed(1))
+        : 0,
     // The list gives only the next change: closing time while open, opening
     // time while closed. The other one matters only for scheduled orders,
     // which are still simulated.
@@ -167,14 +249,15 @@ Restaurant restaurantFromApi(Json j) {
         DishKind.rice,
     categoryIds: categoryIds,
     seed: demo?.seed ?? slug.length,
-    open: availability['delivery']['accepting'] as bool,
+    open: availability[mode.name]['accepting'] as bool,
     phone: branch['phone'] as String? ?? j['phone'] as String? ?? '',
     logo: apiImage(j['logo_url'] as String?),
     nameFont: demo?.nameFont,
     logoBg: demo?.logoBg,
     cover: apiImage(j['cover_url'] as String?),
     branchPath: '$slug/branches/${branch['id']}',
-    at: _point(branch['latitude'], branch['longitude']),
+    at: at,
+    delivers: delivers,
   );
 }
 
@@ -202,6 +285,19 @@ MenuItem _item(Json j, Json category, Map<Object?, Json> groups, Restaurant r) {
       (a, b) => (a['price_minor'] as int).compareTo(b['price_minor'] as int),
     );
   final price = _kwacha(variants.first['price_minor']);
+  final sizes = [
+    if (variants.length > 1)
+      for (final v in variants)
+        Option(
+          v['name'] as String,
+          _kwacha(v['price_minor']) - price,
+          v['id'] as int?,
+        ),
+  ];
+  final suggested = variants.indexWhere((v) => v['is_default'] == true);
+  final choices = [
+    for (final id in j['modifier_group_ids'] as List) _group(groups[id]!),
+  ];
   final allergens = j['allergen_info'] as String?;
   return MenuItem(
     id: demo?.id ?? 'api-${j['id']}',
@@ -216,6 +312,8 @@ MenuItem _item(Json j, Json category, Map<Object?, Json> groups, Restaurant r) {
     available:
         j['available'] as bool &&
         inStock.isNotEmpty &&
+        // Nothing can be ordered when what must be chosen is sold out.
+        choices.every((g) => g.min <= g.options.length) &&
         category['in_window'] as bool,
     vegetarian: demo?.vegetarian ?? false,
     spicy: demo?.spicy ?? false,
@@ -226,17 +324,119 @@ MenuItem _item(Json j, Json category, Map<Object?, Json> groups, Restaurant r) {
           '',
         ),
     ],
-    sizes: [
-      if (variants.length > 1)
-        for (final v in variants)
-          Option(v['name'] as String, _kwacha(v['price_minor']) - price),
-    ],
-    extras: [
-      for (final id in j['modifier_group_ids'] as List)
-        for (final o in (groups[id]!['options'] as List).cast<Json>())
-          if (o['available'] as bool)
-            Option(o['name'] as String, _kwacha(o['price_minor'])),
+    sizes: sizes,
+    defaultSize: sizes.isEmpty || suggested < 0 ? null : sizes[suggested],
+    groups: [
+      for (final g in choices)
+        if (g.options.isNotEmpty) g,
     ],
     image: apiImage((j['image'] as Json?)?['url'] as String?),
+    apiId: j['id'] as int,
+    variantId: variants.first['id'] as int?,
   );
 }
+
+/// What can be chosen now; sold-out options are left out.
+OptionGroup _group(Json j) {
+  final options = [
+    for (final o in (j['options'] as List).cast<Json>())
+      if (o['available'] as bool)
+        Option(o['name'] as String, _kwacha(o['price_minor']), o['id'] as int?),
+  ];
+  return OptionGroup(
+    j['name'] as String? ?? 'Extras',
+    options,
+    id: j['id'] as int?,
+    min: j['min_selections'] as int? ?? 0,
+    max: min(j['max_selections'] as int? ?? options.length, options.length),
+  );
+}
+
+/// A line of the saved cart, with its dish from the [items] on the menu. One
+/// that has left the menu keeps its name, so it can still be shown and removed.
+CartLine lineFromApi(Json j, List<MenuItem> items, Restaurant r) {
+  final id = j['item']['id'] as int;
+  final variant = j['variant'] as Json;
+  final chosen = [
+    for (final m in (j['modifiers'] as List).cast<Json>())
+      for (final o in (m['options'] as List).cast<Json>())
+        (m['group'] as Json, o),
+  ];
+  var item = items.where((m) => m.apiId == id).firstOrNull;
+  Option? size;
+  if (item != null) {
+    size = item.sizes.where((s) => s.id == variant['id']).firstOrNull;
+    final known = {
+      for (final g in item.groups)
+        for (final o in g.options) o.id,
+    };
+    final sameSize = size != null || item.variantId == variant['id'];
+    if (!sameSize || !chosen.every((c) => known.contains(c.$2['id']))) {
+      item = null;
+    }
+  }
+  if (item == null) {
+    final was = items.where((m) => m.apiId == id).firstOrNull;
+    final groups = <int, (String, List<Option>)>{};
+    for (final (g, o) in chosen) {
+      (groups[g['id'] as int] ??= (
+        g['name'] as String,
+        [],
+      )).$2.add(Option(o['name'] as String, 0, o['id'] as int));
+    }
+    item = MenuItem(
+      id: was?.id ?? 'api-$id',
+      restaurantId: r.id,
+      section: was?.section ?? '',
+      name: j['item']['name'] as String,
+      description: was?.description ?? '',
+      price: 0,
+      kind: was?.kind ?? r.kind,
+      seed: was?.seed ?? id,
+      available: false,
+      image: was?.image,
+      apiId: id,
+      variantId: variant['id'] as int,
+      groups: [
+        for (final MapEntry(key: id, value: (name, options)) in groups.entries)
+          OptionGroup(name, options, id: id, max: options.length),
+      ],
+    );
+    size = null;
+  }
+  final ids = {for (final (_, o) in chosen) o['id']};
+  return CartLine(
+    item: item,
+    size: size,
+    extras: [
+      for (final g in item.groups)
+        for (final o in g.options)
+          if (ids.contains(o.id)) o,
+    ],
+    qty: j['quantity'] as int,
+    note: j['instructions'] as String? ?? '',
+    id: j['id'] as int,
+  );
+}
+
+/// The choices in a line as the API takes them, in a fixed order so two can
+/// be compared.
+Json lineToApi(CartLine l) => {
+  'variant_id': l.size?.id ?? l.item.variantId,
+  'modifiers': [
+    for (final g in l.item.groups)
+      if (l.extras.any(g.options.contains))
+        {
+          'group_id': g.id,
+          'option_ids': [
+            for (final o in g.options)
+              if (l.extras.contains(o)) o.id,
+          ],
+        },
+  ],
+  'quantity': l.qty,
+  'instructions': l.note.isEmpty ? null : l.note,
+};
+
+/// Whole kwacha from the API's tambala, or null when it gives no amount.
+int? kwachaFromApi(Object? minor) => minor == null ? null : _kwacha(minor);

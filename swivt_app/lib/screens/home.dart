@@ -75,6 +75,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The pin the feed was loaded for.
   LatLng? _pin;
 
+  /// How the food gets to the customer in the feed that was loaded.
+  Fulfilment? _mode;
+
   /// Loads the feed, showing skeletons meanwhile. Re-reads the phone's
   /// location first when delivering there: what delivers depends on it.
   Future<void> _load() async {
@@ -91,9 +94,10 @@ class _HomeScreenState extends State<HomeScreen> {
     bool ok;
     do {
       _pin = s.address?.at;
+      _mode = s.browsing;
       ok = await s.refreshCatalog();
       // Another address was chosen meanwhile.
-    } while (mounted && _pin != s.address?.at);
+    } while (mounted && (_pin != s.address?.at || _mode != s.browsing));
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -132,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (brandsOnly && r.logo == null) return false;
       if (_category != null && !r.categoryIds.contains(_category)) return false;
       if (f.openNow && !r.open) return false;
-      if (f.freeDelivery && r.deliveryFee != 0) return false;
+      if (f.freeDelivery && !r.freeDelivery) return false;
       if (q.isEmpty) return true;
       if (r.name.toLowerCase().contains(q) ||
           r.cuisine.toLowerCase().contains(q)) {
@@ -470,6 +474,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     filters: _filters,
                     onSort: _openFilters,
                     onChanged: (f) => setState(() => _filters = f),
+                    pickup: s.browsing == Fulfilment.pickup,
+                    onPickup: (on) {
+                      s.browsing = on ? Fulfilment.pickup : Fulfilment.delivery;
+                      setState(
+                        () => _filters = _filters.copy(freeDelivery: false),
+                      );
+                      _load();
+                    },
                   ),
                   const SizedBox(height: 14),
                   if (list.isEmpty)
@@ -1091,9 +1103,7 @@ class RestaurantCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.store;
     final fav = s.isFavourite(r.id);
-    final fee = r.deliveryFee == 0
-        ? 'Free delivery'
-        : '${mk(r.deliveryFee)} delivery';
+    final fee = r.feeText;
     return PressScale(
       child: Material(
         color: Sw.surface1,
@@ -1386,10 +1396,16 @@ class _QuickFilters extends StatelessWidget {
     required this.filters,
     required this.onSort,
     required this.onChanged,
+    required this.pickup,
+    required this.onPickup,
   });
   final _Filters filters;
   final VoidCallback onSort;
   final ValueChanged<_Filters> onChanged;
+
+  /// Lists places to pick up from, rather than ones that deliver here.
+  final bool pickup;
+  final ValueChanged<bool> onPickup;
 
   @override
   Widget build(BuildContext context) {
@@ -1416,11 +1432,13 @@ class _QuickFilters extends StatelessWidget {
             on: f.openNow,
             onTap: () => onChanged(f.copy(openNow: !f.openNow)),
           ),
-          _Chip(
-            'Free delivery',
-            on: f.freeDelivery,
-            onTap: () => onChanged(f.copy(freeDelivery: !f.freeDelivery)),
-          ),
+          _Chip('Pickup', on: pickup, onTap: () => onPickup(!pickup)),
+          if (!pickup)
+            _Chip(
+              'Free delivery',
+              on: f.freeDelivery,
+              onTap: () => onChanged(f.copy(freeDelivery: !f.freeDelivery)),
+            ),
         ],
       ),
     );

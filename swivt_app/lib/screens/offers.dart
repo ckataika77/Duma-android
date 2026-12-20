@@ -30,7 +30,7 @@ class OffersScreen extends StatelessWidget {
             )
             .toList()
           ..sort((a, b) => b.dealPercent.compareTo(a.dealPercent));
-    final freeDelivery = restaurants.where((r) => r.deliveryFee == 0).toList();
+    final freeDelivery = restaurants.where((r) => r.freeDelivery).toList();
 
     return FrostPage(
       bottom: shellBottomInset(context),

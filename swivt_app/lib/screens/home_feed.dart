@@ -146,13 +146,14 @@ List<_Promo> _promos() {
   final promos = [
     _Promo('Nearest', near, away(near)),
     _Promo('Quickest', quick, 'In ${quick.eta}'),
-    _Promo(
-      'Lowest fee',
-      cheap,
-      cheap.deliveryFee == 0
-          ? 'Free delivery'
-          : 'Delivery ${mk(cheap.deliveryFee)}',
-    ),
+    if (cheap.delivers)
+      _Promo(
+        'Lowest fee',
+        cheap,
+        cheap.deliveryFee == 0
+            ? 'Free delivery'
+            : 'Delivery ${mk(cheap.deliveryFee)}',
+      ),
     for (final r in burgers.take(1)) _Promo('Burgers', r, away(r)),
   ].where((p) => seen.add(p.kitchen.id)).toList();
   final pizza = {
@@ -555,7 +556,7 @@ class _PopularCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = restaurantById(m.restaurantId);
     final qty = context.store.qtyOf(m.id);
-    final free = r.deliveryFee == 0;
+    final free = r.freeDelivery;
     final words = m.name.split(' ');
     return Semantics(
       button: true,
@@ -662,7 +663,9 @@ class _PopularCard extends StatelessWidget {
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              free ? 'Free delivery' : mk(r.deliveryFee),
+                              r.delivers && !free
+                                  ? mk(r.deliveryFee)
+                                  : r.feeText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: T.meta.fig.tint(
@@ -1013,7 +1016,7 @@ class RestaurantTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fav = context.store.isFavourite(r.id);
-    final free = r.deliveryFee == 0;
+    final free = r.freeDelivery;
     // The card grows into the restaurant page and shrinks back into place
     // on the way out (evens' OpenContainer). The press shrink lives inside
     // the container: OpenContainer measures the card with its transforms,
@@ -1129,9 +1132,7 @@ class RestaurantTile extends StatelessWidget {
                         )
                       else
                         Text(
-                          free
-                              ? 'Free delivery'
-                              : '${mk(r.deliveryFee)} delivery',
+                          r.feeText,
                           style: T.meta.fig.tint(free ? Sw.success : Sw.text3),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

@@ -10,23 +10,31 @@ const apiUrl = String.fromEnvironment(
 );
 
 class ApiException implements Exception {
-  const ApiException(this.status, this.message, [this.code = '']);
+  const ApiException(
+    this.status,
+    this.message, [
+    this.code = '',
+    this.reason = '',
+  ]);
 
-  /// Reads the API's `{message, code, errors?}` reply. A validation failure
-  /// gives its first field error, which is the part a customer can act on.
+  /// Reads the API's `{message, code, errors?, reason?}` reply. A validation
+  /// failure gives its first field error, which is the part a customer can act
+  /// on. Errors about cart lines aren't text, so the message stands for them.
   factory ApiException.fromBody(int status, String body) {
     try {
       final j = jsonDecode(body) as Map<String, dynamic>;
       final code = j['code'] as String? ?? '';
       final errors = j['errors'];
-      if (errors is Map && errors.isNotEmpty) {
-        return ApiException(
-          status,
-          (errors.values.first as List).first as String,
-          code,
-        );
-      }
-      return ApiException(status, j['message'] as String, code);
+      final first = errors is Map && errors.isNotEmpty
+          ? errors.values.first
+          : null;
+      final problem = first is List ? first.firstOrNull : null;
+      return ApiException(
+        status,
+        problem is String ? problem : j['message'] as String,
+        code,
+        j['reason'] as String? ?? '',
+      );
     } catch (_) {
       return ApiException(status, 'Something went wrong. Please try again');
     }
@@ -37,6 +45,9 @@ class ApiException implements Exception {
 
   /// The API's name for the reason, such as `invalid_code`.
   final String code;
+
+  /// Why a branch isn't taking orders, such as `closed`. Empty otherwise.
+  final String reason;
 
   /// Another account already has the number or email that was sent.
   bool get contactTaken =>

@@ -20,7 +20,6 @@ class CheckoutScreen extends StatefulWidget {
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  Fulfilment _mode = Fulfilment.delivery;
   DateTime? _slot;
   String _repeat = 'Once';
   late PayMethod _pay;
@@ -55,6 +54,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     context.act.refreshQuote();
   }
 
+  Future<void> _useMode(Fulfilment mode) async {
+    final s = context.act;
+    s.setMode(mode);
+    // The cart goes back to how it was when the branch doesn't offer it.
+    final problem = await s.cartSaved;
+    if (problem != null && mounted) toast(context, problem);
+  }
+
   void _usePay(PayMethod method, [String? number]) => setState(() {
     _pay = method;
     _payNumber = method.mobileMoney ? number : null;
@@ -78,6 +85,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _pickPay() async {
     final s = context.act;
+    final mode = s.mode;
     // Pops a saved method, a bare wallet/cash method, or 'add' for a new number.
     final v = await showSwSheet<Object>(
       context,
@@ -105,10 +113,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             OptionRow(
               leading: PayMethod.cash.icon,
-              title: _mode == Fulfilment.pickup
+              title: mode == Fulfilment.pickup
                   ? 'Cash at the counter'
                   : PayMethod.cash.label,
-              subtitle: _mode == Fulfilment.delivery
+              subtitle: mode == Fulfilment.delivery
                   ? 'Pay the rider when your food arrives'
                   : 'Pay when you collect',
               selected: _pay == PayMethod.cash,
@@ -139,21 +147,29 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _place() async {
     final s = context.act;
-    final r = s.cartRestaurant!;
+    final problem = await s.cartSaved ?? s.cartProblem;
+    if (!mounted) return;
+    if (problem != null) {
+      toast(context, problem);
+      return;
+    }
+    final r = s.cartRestaurant;
+    final mode = s.mode;
+    if (r == null) return;
     if (!r.open && _slot == null) {
       toast(context, '${r.name} is closed now. Pick a time after ${r.opens}');
       _pickSlot(r);
       return;
     }
-    if (_mode == Fulfilment.delivery && s.address == null) {
+    if (mode == Fulfilment.delivery && s.address == null) {
       toast(context, 'Add a delivery address first');
       return;
     }
-    if (_mode == Fulfilment.delivery && !s.delivers) {
+    if (mode == Fulfilment.delivery && !s.delivers) {
       toast(context, '${r.name} doesn’t deliver to this address');
       return;
     }
-    final total = s.total(_mode);
+    final total = s.total(mode);
     final walletPart = _pay == PayMethod.wallet
         ? total
         : (_useWallet ? min(s.wallet, total) : 0);
@@ -186,7 +202,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (!mounted) return;
 
     final res = s.placeOrder(
-      mode: _mode,
+      mode: mode,
       pay: _pay,
       scheduledFor: _slot,
       repeat: _repeat,
@@ -212,13 +228,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final r = s.cartRestaurant;
     if (r == null) return const Scaffold();
 
+    final mode = s.mode;
     final a = s.address;
-    final total = s.total(_mode);
+    final total = s.total(mode);
     final walletPart = _pay == PayMethod.wallet
         ? total
         : (_useWallet ? min(s.wallet, total) : 0);
     final due = total - walletPart;
-    final d = s.discount(_mode);
+    final d = s.discount(mode);
 
     return Scaffold(
       body: Stack(
@@ -236,24 +253,26 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       const SizedBox(height: 12),
                       SwSegment(
                         options: const ['Delivery', 'Pickup'],
-                        index: _mode.index,
-                        onChanged: (i) => setState(() {
-                          _mode = Fulfilment.values[i];
-                        }),
+                        index: mode.index,
+                        onChanged: (i) => _useMode(Fulfilment.values[i]),
                       ),
+                      if (s.cartProblem != null) ...[
+                        const SizedBox(height: 12),
+                        Text(s.cartProblem!, style: T.small.tint(Sw.danger)),
+                      ],
                       const SizedBox(height: 16),
                       SwCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _mode == Fulfilment.delivery
+                              mode == Fulfilment.delivery
                                   ? 'Deliver to'
                                   : 'Pick up from',
                               style: T.heading,
                             ),
                             const SizedBox(height: 4),
-                            if (_mode == Fulfilment.delivery)
+                            if (mode == Fulfilment.delivery)
                               _Line(
                                 icon: Icons.location_on_outlined,
                                 title: a?.label ?? 'Add a delivery address',
@@ -268,7 +287,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 subtitle:
                                     '${r.address} · ${r.distanceKm} km away',
                               ),
-                            if (_mode == Fulfilment.delivery && !s.delivers)
+                            if (mode == Fulfilment.delivery && !s.delivers)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: Text(
@@ -297,7 +316,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   : 'Change',
                               onTap: () => _pickSlot(r),
                             ),
-                            if (_mode == Fulfilment.delivery) ...[
+                            if (mode == Fulfilment.delivery) ...[
                               const Hairline(),
                               if (_editNote)
                                 Padding(
@@ -339,7 +358,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               icon: _pay.icon,
                               title:
                                   _pay == PayMethod.cash &&
-                                      _mode == Fulfilment.pickup
+                                      mode == Fulfilment.pickup
                                   ? 'Cash at the counter'
                                   : _pay.label,
                               subtitle: switch (_pay) {
@@ -400,14 +419,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               ),
                             const Hairline(vertical: 8),
                             InfoRow('Subtotal', mk(s.subtotal)),
-                            if (_mode == Fulfilment.delivery)
+                            if (mode == Fulfilment.delivery)
                               InfoRow(
                                 'Delivery fee',
-                                s.deliveryFee(_mode) == 0
+                                s.deliveryFee(mode) == 0
                                     ? 'Free'
-                                    : mk(s.deliveryFee(_mode)),
+                                    : mk(s.deliveryFee(mode)),
                               ),
-                            InfoRow('Service fee', mk(s.fee(_mode))),
                             if (d > 0)
                               InfoRow(
                                 'Promo ${s.coupon!.code}',

@@ -599,7 +599,7 @@ class QtyStepper extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.min = 1,
-    this.max = 20,
+    this.max = 50,
     this.compact = false,
   });
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../data/api.dart';
 import '../data/locate.dart';
 import '../data/models.dart';
 import '../data/store.dart';
@@ -37,7 +39,8 @@ Future<void> showAddressPicker(BuildContext context) {
                   );
                   return;
                 }
-                context.act.saveAddress(here);
+                await context.act.saveAddress(here);
+                if (!context.mounted) return;
                 toast(context, 'Delivering to ${here.full}');
               },
             ),
@@ -106,6 +109,12 @@ class _AddressSheet extends StatefulWidget {
 class _AddressSheetState extends State<_AddressSheet> {
   late String _label = widget.editing?.label ?? 'Home';
   late String _area = widget.editing?.area ?? widget.spot.place.area;
+  late String _city = widget.editing?.city ?? widget.spot.place.city;
+  late final _landmark = TextEditingController(
+    text: widget.editing?.landmark ?? '',
+  );
+  bool _saving = false;
+  String? _error;
   late final _line = TextEditingController(
     text: widget.editing?.line ?? widget.spot.place.line,
   );
@@ -129,6 +138,7 @@ class _AddressSheetState extends State<_AddressSheet> {
   void _fill(PickedSpot spot) {
     _at = spot.at;
     _area = spot.place.area;
+    _city = spot.place.city;
     _line.text = spot.place.line;
   }
 
@@ -141,21 +151,37 @@ class _AddressSheetState extends State<_AddressSheet> {
   @override
   void dispose() {
     _line.dispose();
+    _landmark.dispose();
     _note.dispose();
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final a = Address(
       id: widget.editing?.id ?? 'a${DateTime.now().millisecondsSinceEpoch}',
       label: _label,
       line: _line.text.trim(),
       area: _area,
+      city: _city,
+      landmark: _landmark.text.trim(),
       note: _note.text.trim(),
+      isDefault: widget.editing?.isDefault ?? false,
       at: _at,
     );
-    context.act.saveAddress(a);
-    Navigator.pop(context, a);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final saved = await context.act.saveAddress(a);
+      if (mounted) Navigator.pop(context, saved);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = apiErrorText(e);
+      });
+    }
   }
 
   @override
@@ -222,21 +248,54 @@ class _AddressSheetState extends State<_AddressSheet> {
           ),
         ),
         const SizedBox(height: 12),
-        // Only the rider sees this: plot, gate, floor, landmarks.
+        SwField(
+          controller: _landmark,
+          hint: 'Landmark nearby (optional)',
+          icon: Icons.assistant_photo_outlined,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: [LengthLimitingTextInputFormatter(200)],
+        ),
+        const SizedBox(height: 12),
+        // Only the rider sees this: plot, gate, floor.
         SwField(
           controller: _note,
           hint: 'Plot, gate or directions for the rider (optional)',
           icon: Icons.notes_rounded,
+          inputFormatters: [LengthLimitingTextInputFormatter(200)],
         ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(_error!, style: T.small.tint(Sw.danger)),
+        ],
         const SizedBox(height: 20),
-        SwButton('Save address', onPressed: _save),
+        SwButton('Save address', loading: _saving, onPressed: _save),
       ],
     );
   }
 }
 
-class AddressesScreen extends StatelessWidget {
+class AddressesScreen extends StatefulWidget {
   const AddressesScreen({super.key});
+  @override
+  State<AddressesScreen> createState() => _AddressesScreenState();
+}
+
+class _AddressesScreenState extends State<AddressesScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // One may have been saved on another device.
+    context.act.loadAddresses();
+  }
+
+  Future<void> _change(Future<void> Function() change, String done) async {
+    try {
+      await change();
+      if (mounted) toast(context, done);
+    } catch (e) {
+      if (mounted) toast(context, apiErrorText(e));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -278,8 +337,35 @@ class AddressesScreen extends StatelessWidget {
                                   Text(a.label, style: T.label),
                                   const SizedBox(height: 2),
                                   Text(a.full, style: T.small),
+                                  if (a.landmark.isNotEmpty)
+                                    Text('Near ${a.landmark}', style: T.meta),
                                   if (a.note.isNotEmpty)
                                     Text(a.note, style: T.meta),
+                                  if (a.isDefault) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Default',
+                                      style: T.meta.tint(Sw.success),
+                                    ),
+                                  ] else if (s.signedIn && a.apiId != null)
+                                    Semantics(
+                                      button: true,
+                                      child: InkWell(
+                                        onTap: () => _change(
+                                          () => s.setDefaultAddress(a.id),
+                                          '${a.label} is your default address',
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                          child: Text(
+                                            'Make default',
+                                            style: T.meta.tint(Sw.accentInk),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -308,8 +394,11 @@ class AddressesScreen extends StatelessWidget {
                                   confirmLabel: 'Delete',
                                   danger: true,
                                 );
-                                if (ok && context.mounted) {
-                                  context.act.deleteAddress(a.id);
+                                if (ok && mounted) {
+                                  await _change(
+                                    () => s.deleteAddress(a.id),
+                                    '${a.label} deleted',
+                                  );
                                 }
                               },
                             ),

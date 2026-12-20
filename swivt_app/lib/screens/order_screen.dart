@@ -467,7 +467,6 @@ class OrderScreen extends StatelessWidget {
           'Delivery fee',
           o.deliveryFee == 0 ? 'Free' : mk(o.deliveryFee),
         ),
-      InfoRow('Service fee', mk(o.serviceFee)),
       if (o.discount > 0)
         InfoRow(
           'Promo ${o.couponCode ?? ''}',

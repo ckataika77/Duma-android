@@ -2,11 +2,12 @@ import 'dart:math' as math;
 
 /// The words for a spot on the map, as a rider would say them.
 class Place {
-  const Place(this.line, this.area);
+  const Place(this.line, this.area, [this.city = 'Lilongwe']);
 
   /// Street or building. Empty when the map knows nothing useful.
   final String line;
   final String area;
+  final String city;
 
   String get summary => line.isEmpty ? area : '$line, $area';
 }
@@ -69,6 +70,8 @@ Place placeFromGoogle(List<dynamic> results, {(double, double)? near}) {
     break;
   }
 
+  final city = first(double.infinity, (t) => t.contains('locality'));
+
   // Neighbourhoods are tagged unevenly, so in this order of preference.
   final area =
       first(
@@ -77,10 +80,10 @@ Place placeFromGoogle(List<dynamic> results, {(double, double)? near}) {
       ) ??
       // Some neighbourhoods are tagged as nothing but "political".
       first(1500, (t) => t.length == 1 && t.first == 'political') ??
-      first(double.infinity, (t) => t.contains('locality')) ??
+      city ??
       'Lilongwe';
 
-  return Place(line, area);
+  return Place(line, area, city ?? 'Lilongwe');
 }
 
 /// One autocomplete suggestion. Its location is fetched only when chosen.
@@ -144,7 +147,8 @@ Place? placeFromOsm(Map<String, dynamic> reply) {
     'city',
   ]);
   if (area == null && line.isEmpty) return null;
-  return Place(line, _tidyArea(area ?? 'Lilongwe'));
+  final city = pick(['city', 'town', 'municipality', 'county', 'state']);
+  return Place(line, _tidyArea(area ?? 'Lilongwe'), city ?? 'Lilongwe');
 }
 
 /// Reads a Photon search reply (OpenStreetMap data) as suggestions in Malawi.
