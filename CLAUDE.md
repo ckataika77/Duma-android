@@ -41,6 +41,14 @@ flutter run
   and never hardcode it in a screen. The hosted API is production: no test
   accounts or test data there.
 - Amounts arrive in minor units (`*_minor`, 100 = MK 1) and times in UTC.
+- The API prices the cart. Never send a price or total.
+- Cart changes send the cart's `version`. A 409 `stale_resource` means it was
+  changed on another device: read it again and say so, never overwrite.
+- An entry in `errors` isn't always text (cart lines send objects).
+  `ApiException` falls back to `message`.
+- No endpoints yet: checkout, orders, tracking, payments, reviews and anything
+  for riders. Google sign-in exists in the API but has no button here. Check
+  `../Duma_api/routes/api.php` before relying on this list.
 
 ## Customer app structure
 
@@ -48,8 +56,16 @@ flutter run
   read with `context.store`. Screens go through it. No state-management package.
 - `lib/data/api.dart` sends requests, `catalog.dart` turns replies into models,
   `vault.dart` is secure storage (token, profile).
-- Real, from the API: accounts, restaurants, menus, cuisines, delivery quotes.
-  Still simulated in `AppStore`: placed orders, their progress and the rider.
+- Real, from the API: accounts, saved addresses, the cart, restaurants, opening
+  hours, menus, cuisines, delivery quotes. Still simulated in `AppStore`: placed
+  orders, their progress and the rider.
+- The cart changes on screen at once, then `_push` in `store.dart` sends what
+  differs, one request at a time. Await `cartSaved` before relying on it. A cart
+  filled before sign-in joins the account's when both are from the same branch,
+  and replaces it otherwise. Bundled restaurants aren't in the API, so their
+  cart stays on the phone.
+- Delivery or pickup is `Fulfilment`: `mode` for the cart, `browsing` for the
+  restaurant lists.
 - `lib/widgets/ui.dart` holds the shared widgets (`SwCard`, `SwButton`,
   `SwField`, `EmptyState`, `showSwSheet`, `toast`, `go`). Look there first.
 - Colours come from `Sw` and text styles from `T` (`lib/theme/theme.dart`).
