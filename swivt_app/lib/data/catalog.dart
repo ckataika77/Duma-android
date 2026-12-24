@@ -2,9 +2,11 @@ import 'dart:math';
 
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../utils/format.dart';
 import 'api.dart';
 import 'fake_data.dart';
 import 'models.dart';
+import 'orders.dart';
 import 'trip.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -101,6 +103,37 @@ Future<(Restaurant, List<MenuItem>)> fetchKitchen(
     from: to,
   );
   return (r, menuFromApi(data, r));
+}
+
+/// What [r] can make at [at], or now when that is null.
+Future<List<MenuItem>> fetchMenu(Restaurant r, DateTime? at) async {
+  final reply = await apiGet(
+    'catalog/restaurants/${r.branchPath}/menu',
+    at == null ? null : {'scheduled_for': timeToApi(at)!},
+  );
+  return menuFromApi(reply['data'] as Json, r);
+}
+
+/// The times on [day], a date in Malawi, that [r] can have an order ready to
+/// deliver to [to] or be picked up.
+Future<List<DateTime>> fetchSlots(
+  Restaurant r,
+  Fulfilment mode,
+  DateTime day,
+  LatLng to,
+) async {
+  final reply = await apiGet(
+    'catalog/restaurants/${r.branchPath}/order-slots',
+    {
+      'channel': mode.name,
+      'date': '${day.year}-${two(day.month)}-${two(day.day)}',
+      if (mode == Fulfilment.delivery) ...{
+        'lat': to.latitude.toStringAsFixed(6),
+        'lng': to.longitude.toStringAsFixed(6),
+      },
+    },
+  );
+  return [for (final s in reply['data']['slots'] as List) timeFromApi(s)!];
 }
 
 /// A branch's opening hours: the week, then the dates that differ.
@@ -236,8 +269,7 @@ Restaurant restaurantFromApi(
         ? double.parse(distanceKm(from, at).toStringAsFixed(1))
         : 0,
     // The list gives only the next change: closing time while open, opening
-    // time while closed. The other one matters only for scheduled orders,
-    // which are still simulated.
+    // time while closed.
     opens: _clock(availability['next_opens_at']) ?? demo?.opens ?? '08:00',
     closes: _clock(availability['closes_at']) ?? demo?.closes ?? '20:00',
     kind:
@@ -258,6 +290,7 @@ Restaurant restaurantFromApi(
     branchPath: '$slug/branches/${branch['id']}',
     at: at,
     delivers: delivers,
+    takesLater: branch['accepts_scheduled_orders'] == true,
   );
 }
 

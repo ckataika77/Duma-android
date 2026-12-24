@@ -1,168 +1,16 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:swivt_app/data/api.dart';
 import 'package:swivt_app/data/catalog.dart';
 import 'package:swivt_app/data/fake_data.dart';
 import 'package:swivt_app/data/models.dart';
-import 'package:swivt_app/data/store.dart';
 
-/// Keeps one cart and the addresses the way the API does: a version that
-/// every change must name, and prices of its own.
-class CartServer extends AppStore {
-  Json? cartNow;
-  final saved = <Json>[];
-  final sent = <String>[];
-  int _ids = 100;
-
-  /// What the next call fails with.
-  Object? failure;
-
-  /// Dishes that are refused.
-  final refused = <int>{};
-  bool offline = false;
-
-  @override
-  Future<Json> account(String method, String path, [Json? body]) async {
-    final at = path.split('?').first;
-    sent.add('$method $at');
-    await Future<void>.delayed(const Duration(milliseconds: 1));
-    if (offline) throw Exception('offline');
-    final fail = failure;
-    if (fail != null && method != 'GET') {
-      failure = null;
-      throw fail;
-    }
-    if (at.startsWith('me/addresses')) return _addresses(method, at, body);
-    if (method == 'GET') return {'data': _view()};
-    final c = cartNow;
-    if (body!['version'] != c?['version']) {
-      throw const ApiException(409, 'Changed.', 'stale_resource');
-    }
-    final lines = c?['lines'] as List<Json>? ?? [];
-    final id = int.tryParse(at.split('/').last);
-    switch ('$method ${at.split('/').take(2).join('/')}') {
-      case 'PUT cart':
-        final same = c?['branch'] == body['branch_id'];
-        cartNow = {
-          'version': same ? c!['version'] + 1 : 1,
-          'branch': body['branch_id'],
-          'channel': body['channel'],
-          'lines': same ? lines : <Json>[],
-        };
-        return {'data': _view()};
-      case 'DELETE cart':
-        cartNow = null;
-        return {};
-      case 'POST cart/lines':
-        if (refused.contains(body['item_id'])) {
-          throw const ApiException(422, 'Sold out.', 'selection_not_valid');
-        }
-        lines.add({...body, 'id': ++_ids});
-      case 'PATCH cart/lines':
-        lines.firstWhere((l) => l['id'] == id).addAll(body);
-      case 'DELETE cart/lines':
-        lines.removeWhere((l) => l['id'] == id);
-    }
-    c!['version'] = c['version'] + 1;
-    return {'data': _view()};
-  }
-
-  Json _addresses(String method, String path, Json? body) {
-    if (method == 'GET') return {'data': saved};
-    final id = int.tryParse(
-      path.split('/')[2 < path.split('/').length ? 2 : 1],
-    );
-    if (method == 'DELETE') {
-      saved.removeWhere((a) => a['id'] == id);
-      return {};
-    }
-    final a = {...body!, 'id': ++_ids, 'is_default': saved.isEmpty};
-    saved.add(a);
-    return {'data': a};
-  }
-
-  Json? _view() {
-    final c = cartNow;
-    return c == null
-        ? null
-        : {
-            'version': c['version'],
-            'channel': c['channel'],
-            'restaurant': {'slug': 'new-place', 'name': 'New Place'},
-            'branch': {'id': c['branch'], 'name': 'Area 3'},
-            'lines': [
-              for (final l in c['lines'] as List<Json>)
-                {
-                  'id': l['id'],
-                  'item': {'id': l['item_id'], 'name': 'Dish'},
-                  'variant': {'id': l['variant_id'], 'name': 'Size'},
-                  'modifiers': [
-                    for (final m in l['modifiers'] as List)
-                      {
-                        'group': {'id': m['group_id'], 'name': 'Sides'},
-                        'options': [
-                          for (final o in m['option_ids'] as List)
-                            {'id': o, 'name': 'Option'},
-                        ],
-                      },
-                  ],
-                  'quantity': l['quantity'],
-                  'instructions': l['instructions'],
-                  'unit_price_minor': 450000,
-                  'line_total_minor': 450000 * (l['quantity'] as int),
-                  'refusal': null,
-                },
-            ],
-            'quote': {
-              'minimum_order_minor': 100000,
-              'branch': {'accepting': true, 'reason': null},
-              'delivery': null,
-            },
-          };
-  }
-}
+import 'server.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   FlutterSecureStorage.setMockInitialValues({});
 
-  const kitchen = Restaurant(
-    id: 'new-place',
-    name: 'New Place',
-    cuisine: 'Pizza',
-    area: 'Area 3',
-    about: '',
-    etaMin: 20,
-    etaMax: 30,
-    deliveryFee: 1000,
-    minOrder: 1000,
-    distanceKm: 1,
-    opens: '08:00',
-    closes: '20:00',
-    kind: DishKind.pizza,
-    categoryIds: ['pizza'],
-    seed: 1,
-    branchPath: 'new-place/branches/4',
-  );
-  const chips = Option('Chips', 500, 71);
-  const large = Option('Large', 1000, 2);
-  MenuItem dish(int id) => MenuItem(
-    id: 'api-$id',
-    restaurantId: 'new-place',
-    section: 'Plates',
-    name: 'Dish $id',
-    description: '',
-    price: 3000,
-    kind: DishKind.pizza,
-    seed: id,
-    apiId: id,
-    variantId: 1,
-    sizes: const [Option('Small', 0, 1), large],
-    groups: const [
-      OptionGroup('Sides', [chips], id: 7, max: 1),
-    ],
-  );
   late MenuItem first, second;
   late CartServer s;
 
@@ -286,6 +134,41 @@ void main() {
     await s.refreshQuote();
     expect({for (final l in s.cart) l.item.apiId: l.qty}, {9: 3, 10: 1});
     expect((s.cartNow!['lines'] as List<Json>).first['quantity'], 3);
+  });
+
+  test(
+    'a chosen time goes with the cart, and is kept through changes',
+    () async {
+      final noon = DateTime.utc(2099, 5, 4, 10);
+      s.signedIn = true;
+      // Chosen on the restaurant's page, before anything is added.
+      await s.setWhen(kitchen, noon);
+      s.addToCart(line(first));
+      expect(await s.cartSaved, isNull);
+      expect(s.cartNow!['when'], '2099-05-04T10:00:00Z');
+      s.setMode(Fulfilment.pickup);
+      await s.cartSaved;
+      expect((s.when, s.cartNow!['when']), (noon, '2099-05-04T10:00:00Z'));
+
+      // One the branch can't make is put back, and said.
+      expect(
+        await s.setWhen(kitchen, DateTime.utc(2098)),
+        contains('isn’t available'),
+      );
+      expect(s.when, noon);
+      expect(await s.setWhen(kitchen, null), isNull);
+      expect(s.cartNow!['when'], isNull);
+    },
+  );
+
+  test('a time that has gone doesn’t lose a guest’s dishes', () async {
+    s.addToCart(line(first));
+    s.when = DateTime.utc(2098);
+    s.signedIn = true;
+    s.setQty(s.cart.single, 2);
+    expect(await s.cartSaved, contains('Choose another'));
+    expect((s.cart.single.qty, s.when), (2, null));
+    expect((s.cartNow!['lines'] as List<Json>).single['quantity'], 2);
   });
 
   test('signing out empties the phone, not the account', () async {

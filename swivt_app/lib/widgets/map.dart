@@ -309,14 +309,16 @@ class _SwMapState extends State<_SwMap> with SingleTickerProviderStateMixin {
       zoomGesturesEnabled: interactive,
       polylines: {
         if (!pinOnly) ...[
-          // The leg not being ridden waits, unlit.
-          _line(
-            'waiting',
-            widget.pickupLeg ? _toHome : _toKitchen,
-            Sw.text3.withValues(alpha: 0.6),
-            4,
-            0,
-          ),
+          // The leg not being ridden waits, unlit. Without a rider there is
+          // only the way from the kitchen to the door.
+          if (progress != null)
+            _line(
+              'waiting',
+              widget.pickupLeg ? _toHome : _toKitchen,
+              Sw.text3.withValues(alpha: 0.6),
+              4,
+              0,
+            ),
           // While the reveal runs, the road is grey and the fill is orange.
           _line(
             'leg',

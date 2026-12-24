@@ -12,9 +12,7 @@ void main() {
     expect(s.orders, isEmpty);
     expect(s.notifications, isEmpty);
     expect(s.addresses, isEmpty);
-    expect(s.payMethods, isEmpty);
     expect(s.coupons, isEmpty);
-    expect((s.wallet, s.points), (0, 0));
   });
 
   test('an address survives being saved', () {

@@ -11,6 +11,7 @@ import '../widgets/ui.dart';
 import 'checkout.dart';
 import 'entry.dart';
 import 'restaurant.dart';
+import 'schedule.dart';
 import 'shell.dart';
 
 /// Floating bar shown while the cart has items.
@@ -82,18 +83,10 @@ class _CartScreenState extends State<CartScreen> {
     if (problem != null && mounted) toast(context, problem);
   }
 
-  late final _note = TextEditingController(text: context.act.kitchenNote);
-
   @override
   void initState() {
     super.initState();
     context.act.refreshQuote();
-  }
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
   }
 
   @override
@@ -261,38 +254,37 @@ class _CartScreenState extends State<CartScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 28),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.restaurant_outlined,
-                            size: 20,
-                            color: Sw.text2,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Include cutlery', style: T.label.regular),
-                                Text(
-                                  'Leave it off if you have your own',
-                                  style: T.meta,
-                                ),
-                              ],
+                      SwCard(
+                        onTap: r.takesLater || s.when != null
+                            ? () => pickTime(context, r)
+                            : null,
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.schedule_rounded,
+                              size: 20,
+                              color: Sw.text2,
                             ),
-                          ),
-                          Switch(
-                            value: s.cutlery,
-                            onChanged: context.act.setCutlery,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      SwField(
-                        controller: _note,
-                        hint: 'Note for the kitchen',
-                        icon: Icons.edit_note_rounded,
-                        onChanged: (v) => context.act.kitchenNote = v,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                s.when != null
+                                    ? 'For ${timeLabel(s.when!)}'
+                                    : r.open
+                                    ? 'As soon as possible, ${r.eta}'
+                                    : 'Closed until ${r.opens}',
+                                style: T.label.regular,
+                              ),
+                            ),
+                            if (r.takesLater || s.when != null)
+                              Text(
+                                s.when == null && !r.open
+                                    ? 'Pick a time'
+                                    : 'Change',
+                                style: T.small.medium.tint(Sw.accentInk),
+                              ),
+                          ],
+                        ),
                       ),
                       if (c != null || s.coupons.isNotEmpty)
                         const SizedBox(height: 16),

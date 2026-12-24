@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../data/models.dart';
+import '../data/orders.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
 import '../widgets/ui.dart';
 import 'order_screen.dart';
-import 'restaurant.dart' show KitchenLogo;
 
 const _scooter = 'assets/brand/scooter.webp';
 
@@ -14,8 +13,8 @@ const _scooter = 'assets/brand/scooter.webp';
 const _ink = Color(0xFF1B1408);
 const _ink2 = Color(0xB31B1408);
 
-/// The live order on Home: who it's from, where it's got to and when it
-/// arrives, with a scooter moving along the steps. Opens tracking.
+/// The live order on Home: who it's from, where it's got to and when it is
+/// for, with a scooter moving along the steps. Opens tracking.
 class ActiveOrderCard extends StatelessWidget {
   const ActiveOrderCard(this.o, {super.key});
   final Order o;
@@ -23,8 +22,8 @@ class ActiveOrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final steps = o.isDelivery
-        ? const ['Confirmed', 'Preparing', 'On the way', 'Delivered']
-        : const ['Confirmed', 'Preparing', 'Ready', 'Collected'];
+        ? const ['Accepted', 'Preparing', 'On the way', 'Delivered']
+        : const ['Accepted', 'Preparing', 'Ready', 'Collected'];
     Widget fact(String label, String value) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -41,13 +40,12 @@ class ActiveOrderCard extends StatelessWidget {
     return Semantics(
       button: true,
       label:
-          '${o.restaurant.name}. ${o.headline}. '
-          '${o.isDelivery ? 'Arrives' : 'Ready'} around ${clock(o.etaAt)}. '
-          'Track order',
+          '${o.restaurant}. ${o.headline}. '
+          '${o.scheduledFor == null ? 'Ordered ' : ''}${o.when}. Follow order',
       excludeSemantics: true,
       child: PressScale(
         child: GestureDetector(
-          onTap: () => go(context, OrderScreen(orderId: o.id)),
+          onTap: () => go(context, OrderScreen(reference: o.reference)),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(Sw.rCard),
             child: DecoratedBox(
@@ -79,11 +77,11 @@ class ActiveOrderCard extends StatelessWidget {
                             children: [
                               Row(
                                 children: [
-                                  KitchenLogo(o.restaurant, size: 32, ring: 2),
+                                  OrderLogo(o, size: 32),
                                   const SizedBox(width: 10),
                                   Flexible(
                                     child: Text(
-                                      o.restaurant.name,
+                                      o.restaurant,
                                       style: T.title.tint(_ink),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -92,15 +90,16 @@ class ActiveOrderCard extends StatelessWidget {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              Row(
+                              Wrap(
+                                spacing: 20,
+                                runSpacing: 8,
                                 children: [
-                                  Flexible(
-                                    child: fact('Status', o.shortStatus),
-                                  ),
-                                  const SizedBox(width: 20),
+                                  fact('Status', o.shortStatus),
                                   fact(
-                                    o.isDelivery ? 'Arrival' : 'Pickup',
-                                    clock(o.etaAt),
+                                    o.scheduledFor == null ? 'Ordered' : 'For',
+                                    capital(
+                                      timeLabel(o.scheduledFor ?? o.placedAt),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -129,14 +128,12 @@ class ActiveOrderCard extends StatelessWidget {
 /// How far an order is along its four steps, from 0 (confirming) to 3
 /// (delivered or collected). Between two steps it's part-way there.
 double stepPosition(Order o) => switch (o.status) {
-  OrderStatus.placed => 0,
-  OrderStatus.confirmed => 0.5,
+  OrderStatus.accepted => 0.5,
   OrderStatus.preparing => 1,
   OrderStatus.ready => o.isDelivery ? 1.5 : 2,
-  OrderStatus.onTheWay => 2 + 0.6 * o.riderProgress.clamp(0, 1),
-  OrderStatus.arrived => 2.7,
+  OrderStatus.pickedUp => o.isDelivery ? 2.4 : 3,
   OrderStatus.delivered => 3,
-  OrderStatus.cancelled => 0,
+  _ => 0,
 };
 
 /// Ticked steps joined by a dashed line, with a marker that rides from one

@@ -28,6 +28,8 @@ flutter run
 - `swivt_app/test/session_test.dart` skips its live sign-up test unless given
   `SESSION_TEST=true` and an `API_URL`. It creates a real account, so never
   point it at production.
+- `test/server.dart` stands in for the API, so passing tests don't prove a screen
+  works against the real one. Say which of the two was checked.
 - Before any `adb` tap, swipe or screenshot, pass `-s <serial>` and check that
   `com.swivt.swivt_app` is the app in front.
 
@@ -46,8 +48,15 @@ flutter run
   changed on another device: read it again and say so, never overwrite.
 - An entry in `errors` isn't always text (cart lines send objects).
   `ApiException` falls back to `message`.
-- No endpoints yet: checkout, orders, tracking, payments, reviews and anything
-  for riders. Google sign-in exists in the API but has no button here. Check
+- Checkout and paying send an `Idempotency-Key`. Use `Attempt` (`api.dart`): it
+  keeps the key when no answer came, so trying again can't order or charge
+  twice. `expected_total_minor` only confirms the price that was shown.
+- Nothing is pushed. Screens that follow an order ask again with `Repeat`
+  (`lib/widgets/repeat.dart`).
+- The API doesn't say whether online payment is on. Checkout offers it and falls
+  back to cash on `online_payment_unavailable`.
+- No endpoints yet: rider tracking, chat, reviews, coupons, a wallet, saved
+  restaurants, notifications and anything for riders. Google sign-in exists in the API but has no button here. Check
   `../Duma_api/routes/api.php` before relying on this list.
 
 ## Customer app structure
@@ -57,15 +66,21 @@ flutter run
 - `lib/data/api.dart` sends requests, `catalog.dart` turns replies into models,
   `vault.dart` is secure storage (token, profile).
 - Real, from the API: accounts, saved addresses, the cart, restaurants, opening
-  hours, menus, cuisines, delivery quotes. Still simulated in `AppStore`: placed
-  orders, their progress and the rider.
+  hours, menus, cuisines, delivery quotes, order times, checkout, orders and
+  mobile money payments. Nothing about an order is simulated.
+- `lib/data/orders.dart`: `Order`, its statuses, payment and refunds.
+- `docs/waiting-for-api/` holds the old simulated wallet, chat, rating and saved
+  payment number screens. They aren't compiled.
 - The cart changes on screen at once, then `_push` in `store.dart` sends what
   differs, one request at a time. Await `cartSaved` before relying on it. A cart
   filled before sign-in joins the account's when both are from the same branch,
   and replaces it otherwise. Bundled restaurants aren't in the API, so their
-  cart stays on the phone.
+  cart stays on the phone and can't be checked out.
 - Delivery or pickup is `Fulfilment`: `mode` for the cart, `browsing` for the
   restaurant lists.
+- A chosen time is `when` (null means as soon as possible), set with `setWhen`
+  and picked with `pickTime` (`lib/screens/schedule.dart`). Show times with
+  `timeLabel`, which uses Malawi's clock whatever the phone is set to.
 - `lib/widgets/ui.dart` holds the shared widgets (`SwCard`, `SwButton`,
   `SwField`, `EmptyState`, `showSwSheet`, `toast`, `go`). Look there first.
 - Colours come from `Sw` and text styles from `T` (`lib/theme/theme.dart`).
@@ -81,7 +96,7 @@ flutter run
   then OpenStreetMap services if Google refuses.
 - `MapArt` (`lib/widgets/map.dart`) draws a trip from the restaurant's API
   location (`Restaurant.at`). Bundled restaurants have none, so `tripFor` uses a
-  stand-in. The rider's position is simulated.
+  stand-in. The API has no rider position, so none is drawn.
 - The rider app uses `flutter_map` with OpenStreetMap tiles and a fixed demo
   route instead. Those tile servers are not for production use.
 

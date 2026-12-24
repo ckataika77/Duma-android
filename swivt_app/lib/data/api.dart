@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 /// Where the Duma API lives: the server on this computer, for now. A phone on
 /// USB reaches it after `adb reverse tcp:8000 tcp:8000`. A build for real users
@@ -49,6 +50,10 @@ class ApiException implements Exception {
   /// Why a branch isn't taking orders, such as `closed`. Empty otherwise.
   final String reason;
 
+  /// The same refusal, in the words [say] has for it.
+  ApiException withText(String Function(ApiException) say) =>
+      ApiException(status, say(this), code, reason);
+
   /// Another account already has the number or email that was sent.
   bool get contactTaken =>
       status == 422 && message.contains('already been taken');
@@ -65,13 +70,15 @@ Future<Map<String, dynamic>> apiGet(
 ]) => apiSend('GET', path, query: query);
 
 /// Like [apiGet] for any method, with an optional JSON [body] and the
-/// customer's access [token]. An empty reply gives an empty map.
+/// customer's access [token]. An empty reply gives an empty map. The API does
+/// something only once for the same [key], however often it is asked.
 Future<Map<String, dynamic>> apiSend(
   String method,
   String path, {
   Map<String, String>? query,
   Map<String, dynamic>? body,
   String? token,
+  String? key,
 }) async {
   // Home asks for every menu at once, and a development server answers them
   // one at a time, so the last can wait well over ten seconds.
@@ -86,6 +93,7 @@ Future<Map<String, dynamic>> apiSend(
     if (token != null) {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     }
+    if (key != null) request.headers.set('Idempotency-Key', key);
     if (body != null) {
       request.headers.contentType = ContentType.json;
       request.add(utf8.encode(jsonEncode(body)));
@@ -98,6 +106,41 @@ Future<Map<String, dynamic>> apiSend(
     return text.isEmpty ? {} : jsonDecode(text) as Map<String, dynamic>;
   } finally {
     client.close(force: true);
+  }
+}
+
+/// Asks for something that must not happen twice, such as an order. Asking
+/// again for the same thing after no answer came uses the same key, so the API
+/// knows it is the same request.
+class Attempt {
+  String _asked = '';
+  String? _key;
+
+  Future<T> send<T>(Object request, Future<T> Function(String key) post) async {
+    final asked = jsonEncode(request);
+    if (asked != _asked) _key = null;
+    _asked = asked;
+    final random = Random.secure();
+    final key = _key ??= [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    try {
+      final reply = await post(key);
+      _key = null;
+      return reply;
+    } catch (e) {
+      // Refused, so it wasn't done. Without an answer it may have been.
+      if (e is ApiException && e.status >= 400 && e.status < 500) {
+        _key = null;
+        rethrow;
+      }
+      throw ApiException(
+        e is ApiException ? e.status : 0,
+        'We didn’t get an answer, so we don’t know if it went through. '
+        'Try again: it won’t be done twice',
+      );
+    }
   }
 }
 

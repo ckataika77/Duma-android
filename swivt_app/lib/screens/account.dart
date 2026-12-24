@@ -10,13 +10,11 @@ import '../utils/format.dart';
 import '../widgets/ui.dart';
 import 'addresses.dart';
 import 'avatar_crop.dart';
-import 'chat.dart';
 import 'entry.dart';
+import 'help.dart';
 import 'inbox.dart';
-import 'payments.dart';
 import 'security.dart';
 import 'shell.dart';
-import 'wallet.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
@@ -118,26 +116,6 @@ class AccountScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 24),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: ShineCard(
-                  onTap: () => go(context, const WalletScreen()),
-                  child: _Stat('Wallet', mk(s.wallet)),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ShineCard(
-                  onTap: () => go(context, const LoyaltyScreen()),
-                  child: _Stat('Points', '${s.points}'),
-                ),
-              ),
-            ],
-          ),
-        ),
         const GroupLabel('Activity'),
         _Group([
           _Row(
@@ -145,12 +123,6 @@ class AccountScreen extends StatelessWidget {
             'Saved addresses',
             value: '${s.addresses.length}',
             onTap: () => go(context, const AddressesScreen()),
-          ),
-          _Row(
-            Icons.credit_card_rounded,
-            'Payment methods',
-            value: s.preferredPay?.title,
-            onTap: () => go(context, const PaymentsScreen()),
           ),
           _Row(
             Icons.favorite_border_rounded,
@@ -171,11 +143,6 @@ class AccountScreen extends StatelessWidget {
             'Notifications',
             value: s.unread > 0 ? '${s.unread} new' : null,
             onTap: () => go(context, const NotificationsScreen()),
-          ),
-          _Row(
-            Icons.tune_rounded,
-            'Notification settings',
-            onTap: () => go(context, const NotificationSettingsScreen()),
           ),
           _Row(
             Icons.contrast_rounded,
@@ -226,12 +193,7 @@ class AccountScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 16),
-        Center(
-          child: Text(
-            'DumaBuy 1.0.0 · Ordering is a preview for now',
-            style: T.meta,
-          ),
-        ),
+        Center(child: Text('DumaBuy 1.0.0', style: T.meta)),
       ],
     );
   }
@@ -267,21 +229,6 @@ class AccountScreen extends StatelessWidget {
       },
     );
   }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value);
-  final String label;
-  final String value;
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label.toUpperCase(), style: T.caps.copyWith(fontSize: 11)),
-      const SizedBox(height: 6),
-      Text(value, style: T.title.fig),
-    ],
-  );
 }
 
 /// A card of rows, as in evens: radius 20, hairlines indented past the icon.
@@ -558,81 +505,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 }
 
-class NotificationSettingsScreen extends StatelessWidget {
-  const NotificationSettingsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.store;
-    Widget row(
-      String title,
-      String sub,
-      bool value,
-      ValueChanged<bool>? onChanged,
-    ) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: T.label.regular),
-                const SizedBox(height: 2),
-                Text(sub, style: T.meta),
-              ],
-            ),
-          ),
-          Switch(value: value, onChanged: onChanged),
-        ],
-      ),
-    );
-    return Scaffold(
-      body: BarPage(
-        bar: const TopBar('Notification settings'),
-        builder: (_, _) => SafeArea(
-          top: false,
-          child: ListView(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Sw.pad),
-                child: Column(
-                  children: [
-                    row(
-                      'Order updates',
-                      'Always on, so you know where your food is',
-                      true,
-                      null,
-                    ),
-                    row(
-                      'Offers and deals',
-                      'Discounts from restaurants near you',
-                      s.notifyPrefs['Offers and deals']!,
-                      (v) => context.act.setPref('Offers and deals', v),
-                    ),
-                    row(
-                      'SMS updates',
-                      'Order updates by SMS when you have no data',
-                      s.notifyPrefs['SMS updates']!,
-                      (v) => context.act.setPref('SMS updates', v),
-                    ),
-                    row(
-                      'Email receipts',
-                      'A receipt for every delivered order',
-                      s.notifyPrefs['Email receipts']!,
-                      (v) => context.act.setPref('Email receipts', v),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class LegalScreen extends StatelessWidget {
   const LegalScreen({super.key});
 
@@ -668,11 +540,11 @@ class LegalScreen extends StatelessWidget {
                     const SizedBox(height: 20),
                     section(
                       'Orders and payment',
-                      'Prices are set by each restaurant and shown in Malawi Kwacha. Delivery and service fees are shown before you pay.',
+                      'Prices are set by each restaurant and shown in Malawi Kwacha. Delivery fees are shown before you order.',
                     ),
                     section(
                       'Cancellations and refunds',
-                      'You can cancel for free until the restaurant accepts. Refunds for problems with an order go to your DumaBuy wallet.',
+                      'You can cancel for free until the restaurant accepts. Refunds go back to the mobile money number you paid with.',
                     ),
                     section(
                       'Your data',

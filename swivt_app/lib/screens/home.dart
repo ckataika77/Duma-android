@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
 import '../data/fake_data.dart';
+import '../data/api.dart';
 import '../data/models.dart';
+import '../data/orders.dart';
 import '../data/store.dart';
 import '../data/locate.dart';
 import '../theme/theme.dart';
@@ -1253,12 +1255,21 @@ Future<void> reorderFlow(BuildContext context, Order o) async {
     );
     if (!ok || !context.mounted) return;
   }
-  s.reorder(o);
-  final missing = o.lines.where((l) => !l.item.available).length;
-  if (missing > 0) {
-    toast(context, '$missing dish is sold out today and was left out');
+  try {
+    final missing = await s.reorder(o);
+    if (!context.mounted) return;
+    if (missing > 0) {
+      toast(
+        context,
+        missing == 1
+            ? 'One dish isn’t on the menu now and was left out'
+            : '$missing dishes aren’t on the menu now and were left out',
+      );
+    }
+    go(context, const CartScreen());
+  } catch (e) {
+    if (context.mounted) toast(context, apiErrorText(e));
   }
-  go(context, const CartScreen());
 }
 
 /// A category as a round icon. The picked one grows into an orange pill

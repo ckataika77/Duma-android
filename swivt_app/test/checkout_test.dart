@@ -4,7 +4,6 @@ import 'package:swivt_app/data/fake_data.dart';
 import 'package:swivt_app/data/models.dart';
 import 'package:swivt_app/data/store.dart';
 import 'package:swivt_app/screens/cart.dart';
-import 'package:swivt_app/screens/checkout.dart';
 import 'package:swivt_app/screens/home_feed.dart';
 import 'package:swivt_app/screens/offers.dart';
 import 'package:swivt_app/screens/restaurant.dart';
@@ -12,7 +11,6 @@ import 'package:swivt_app/theme/theme.dart';
 import 'package:swivt_app/widgets/parallax.dart';
 import 'package:swivt_app/widgets/pop_food.dart';
 import 'package:swivt_app/widgets/ticket.dart';
-import 'package:swivt_app/widgets/ui.dart';
 
 /// Runs animations out. Not pumpAndSettle: the slider's hint never stops.
 Future<void> settle(WidgetTester tester) async {
@@ -82,49 +80,6 @@ void main() {
     await settle(tester);
     return s;
   }
-
-  testWidgets('checkout: the time and note change from their lines', (
-    tester,
-  ) async {
-    final s = await open(tester, const CheckoutScreen());
-    expect(find.text('As soon as possible'), findsOneWidget);
-    expect(find.byType(SwCard), findsNWidgets(3));
-
-    await tester.tap(find.text('Note for the rider'));
-    await settle(tester);
-    await tester.enterText(find.byType(SwField), 'Green gate');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester);
-    expect(find.text('Green gate'), findsOneWidget);
-    expect(find.byType(SwField), findsNothing);
-
-    // A time tomorrow, then back to as soon as possible.
-    await tester.tap(find.text('As soon as possible'));
-    await settle(tester);
-    await tester.tap(find.text('Tomorrow'));
-    await settle(tester);
-    await tester.tap(find.textContaining(RegExp(r'^\d\d:\d\d$')).first);
-    await settle(tester);
-    await tester.tap(find.textContaining('Schedule for'));
-    await settle(tester);
-    expect(find.text('As soon as possible'), findsNothing);
-    await tester.tap(find.textContaining('Tomorrow,'));
-    await settle(tester);
-    await tester.tap(find.text('As soon as possible'));
-    await settle(tester);
-    expect(find.textContaining('Tomorrow,'), findsNothing);
-    expect(find.text('As soon as possible'), findsOneWidget);
-    await close(tester, s);
-  });
-
-  testWidgets('checkout: pickup has no rider note', (tester) async {
-    final s = await open(tester, const CheckoutScreen());
-    await tester.tap(find.text('Pickup'));
-    await settle(tester);
-    expect(find.text('Pick up from'), findsOneWidget);
-    expect(find.text('Note for the rider'), findsNothing);
-    await close(tester, s);
-  });
 
   testWidgets('a ticket is used from Offers once there is a cart', (
     tester,

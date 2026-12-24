@@ -8,33 +8,15 @@ import '../widgets/ui.dart';
 import 'home.dart';
 import 'order_screen.dart';
 
-enum _Group { orders, wallet, offers }
-
-_Group _groupOf(AppNotification n) {
-  if (n.orderId != null) return _Group.orders;
-  if (n.icon == Icons.account_balance_wallet_outlined) return _Group.wallet;
-  return _Group.offers;
-}
-
-/// Notifications, laid out like evens: filter pills with counts, rows grouped
-/// by when they arrived, unread rows on a filled card, read rows plain.
-class NotificationsScreen extends StatefulWidget {
+/// What happened to orders while the app was open: rows grouped by when,
+/// unread rows on a filled card, read rows plain.
+class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
-  @override
-  State<NotificationsScreen> createState() => _NotificationsScreenState();
-}
-
-class _NotificationsScreenState extends State<NotificationsScreen> {
-  _Group? _tab;
 
   @override
   Widget build(BuildContext context) {
     final s = context.store;
-    final all = s.notifications;
-    final list = _tab == null
-        ? all
-        : all.where((n) => _groupOf(n) == _tab).toList();
-    int count(_Group g) => all.where((n) => _groupOf(n) == g).length;
+    final list = s.notifications;
 
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -74,34 +56,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           ),
         ),
-        below: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(Sw.pad, 14, Sw.pad, 4),
-            child: Row(
-              spacing: 7,
-              children: [
-                CountTab(
-                  label: 'All',
-                  count: all.length,
-                  active: _tab == null,
-                  onTap: () => setState(() => _tab = null),
-                ),
-                for (final (g, label) in const [
-                  (_Group.orders, 'Orders'),
-                  (_Group.wallet, 'Wallet'),
-                  (_Group.offers, 'Offers & news'),
-                ])
-                  CountTab(
-                    label: label,
-                    count: count(g),
-                    active: _tab == g,
-                    onTap: () => setState(() => _tab = g),
-                  ),
-              ],
-            ),
-          ),
-        ],
         builder: (_, top) => SafeArea(
           top: false,
           child: buckets.isEmpty
@@ -109,7 +63,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   child: EmptyState(
                     icon: Icons.notifications_none_rounded,
                     title: 'Nothing yet',
-                    body: 'Order updates, refunds and offers will show up here',
+                    body: 'Updates on your orders will show up here',
                   ),
                 )
               : ListView(
@@ -137,22 +91,12 @@ class _NotifRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final unread = !n.read;
-    final g = _groupOf(n);
-    final badge = switch (g) {
-      _Group.orders => Sw.accent,
-      _Group.wallet => Sw.success,
-      _Group.offers => Sw.star,
-    };
-    final badgeIcon = switch (g) {
-      _Group.orders => Icons.delivery_dining_rounded,
-      _Group.wallet => Icons.payments_rounded,
-      _Group.offers => Icons.local_offer_rounded,
-    };
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
         context.act.markRead(n);
-        if (n.orderId != null) go(context, OrderScreen(orderId: n.orderId!));
+        final order = n.reference;
+        if (order != null) go(context, OrderScreen(reference: order));
       },
       child: AnimatedContainer(
         duration: Sw.fast,
@@ -186,11 +130,15 @@ class _NotifRow extends StatelessWidget {
                     width: 18,
                     height: 18,
                     decoration: BoxDecoration(
-                      color: badge,
+                      color: Sw.accent,
                       shape: BoxShape.circle,
                       border: Border.all(color: Sw.bg, width: 2),
                     ),
-                    child: Icon(badgeIcon, size: 10, color: Sw.bg),
+                    child: Icon(
+                      Icons.delivery_dining_rounded,
+                      size: 10,
+                      color: Sw.bg,
+                    ),
                   ),
                 ),
               ],

@@ -19,6 +19,7 @@ import '../widgets/ui.dart';
 import 'cart.dart';
 import 'entry.dart';
 import 'home_feed.dart';
+import 'schedule.dart';
 
 class RestaurantScreen extends StatefulWidget {
   const RestaurantScreen({super.key, required this.restaurant, this.openItem});
@@ -36,13 +37,44 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
   final _keys = <String, GlobalKey>{};
   final _chipsKey = GlobalKey();
   bool _stick = false;
-  late final List<MenuItem> _items = itemsFor(widget.restaurant.id);
-  late final List<String> _sections = [
-    for (final m in _items)
-      if (!_seen.contains(m.section) && _seen.add(m.section)) m.section,
-  ];
-  final _seen = <String>{};
+  late List<MenuItem> _items = itemsFor(widget.restaurant.id);
+  late List<String> _sections = _sectionsOf(_items);
   late String _active = _sections.first;
+
+  /// The time [_items] are for. Null is now.
+  DateTime? _menuFor;
+
+  static List<String> _sectionsOf(List<MenuItem> items) => [
+    ...{for (final m in items) m.section},
+  ];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final when = context.store.whenFor(widget.restaurant);
+    if (when != _menuFor) _readMenu(when);
+  }
+
+  /// Shows what the kitchen makes at the chosen time, which may differ from
+  /// what it makes now.
+  Future<void> _readMenu(DateTime? when) async {
+    _menuFor = when;
+    try {
+      final items = await fetchMenu(widget.restaurant, when);
+      if (!mounted || _menuFor != when || items.isEmpty) return;
+      setState(() {
+        _items = items;
+        _sections = _sectionsOf(items);
+        for (final s in _sections) {
+          _keys.putIfAbsent(s, GlobalKey.new);
+        }
+        if (!_sections.contains(_active)) _active = _sections.first;
+      });
+    } catch (e) {
+      // The menu on screen stays; the cart says so if a dish isn't made then.
+      debugPrint('Menu not read: $e');
+    }
+  }
 
   double get _barTop =>
       MediaQuery.paddingOf(context).top + heroBarHeight + _chipsHeight;
@@ -553,6 +585,7 @@ class _ItemSheetState extends State<ItemSheet> {
     final m = widget.item;
     final r = restaurantById(m.restaurantId);
     final missing = _missing;
+    final shut = !r.open && context.store.whenFor(r) == null;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.88,
@@ -696,13 +729,21 @@ class _ItemSheetState extends State<ItemSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: SwButton(
-                    !r.open
-                        ? 'Opens ${r.opens}'
+                    shut
+                        ? r.takesLater
+                              ? 'Pick a time'
+                              : 'Opens ${r.opens}'
                         : missing != null
                         ? 'Choose ${missing.name}'
                         : '${widget.line == null ? 'Add' : 'Update'} · ${mk(_unit * _qty)}',
                     loading: _saving,
-                    onPressed: !r.open || missing != null ? null : _add,
+                    onPressed: shut
+                        ? r.takesLater
+                              ? () => pickTime(context, r)
+                              : null
+                        : missing != null
+                        ? null
+                        : _add,
                   ),
                 ),
               ],
@@ -917,24 +958,9 @@ class _Details extends StatelessWidget {
               ],
             ),
           ),
-          if (!r.open) ...[
+          if (r.takesLater || !r.open) ...[
             const SizedBox(height: 14),
-            SwCard(
-              color: Sw.surface2,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.info_outline_rounded, size: 18, color: Sw.text2),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Closed now. Have a look at the menu, and order from ${r.opens}.',
-                      style: T.small.tint(Sw.text),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _When(r),
           ],
           const SizedBox(height: 22),
           Text('About', style: T.heading.copyWith(fontSize: 17)),
@@ -972,6 +998,47 @@ class _Details extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// When food from here would be for, and a way to change that where the
+/// restaurant takes orders ahead.
+class _When extends StatelessWidget {
+  const _When(this.r);
+  final Restaurant r;
+
+  @override
+  Widget build(BuildContext context) {
+    final when = context.store.whenFor(r);
+    return SwCard(
+      color: Sw.surface2,
+      onTap: r.takesLater ? () => pickTime(context, r) : null,
+      child: Row(
+        children: [
+          Icon(Icons.schedule_rounded, size: 18, color: Sw.text2),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              when != null
+                  ? 'For ${timeLabel(when)}'
+                  : r.open
+                  ? 'As soon as possible'
+                  : r.takesLater
+                  ? 'Closed now. Order for later'
+                  : 'Closed now. Have a look at the menu, and order from ${r.opens}.',
+              style: T.small.tint(Sw.text),
+            ),
+          ),
+          if (r.takesLater) ...[
+            const SizedBox(width: 12),
+            Text(
+              when == null ? 'Pick a time' : 'Change',
+              style: T.small.medium.tint(Sw.accentInk),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// When a branch is open through the week, and the dates that differ.

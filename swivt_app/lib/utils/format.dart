@@ -41,9 +41,25 @@ String weekday(DateTime t) => _days[t.weekday - 1];
 bool sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
+/// The clock in Malawi, two hours ahead of UTC all year, wherever the phone is.
+DateTime inMalawi(DateTime t) {
+  final m = t.toUtc().add(const Duration(hours: 2));
+  return DateTime(m.year, m.month, m.day, m.hour, m.minute);
+}
+
+/// A time from the API, in Malawi: `today, 12:30` or `Mon 3 Dec, 12:30`.
+String timeLabel(DateTime t) {
+  final at = inMalawi(t);
+  final day = dayLabel(at, inMalawi(DateTime.now()));
+  return '${day.contains(' ') ? day : day.toLowerCase()}, ${clock(at)}';
+}
+
+/// The same text starting with a capital.
+String capital(String text) => text[0].toUpperCase() + text.substring(1);
+
 /// `Today`, `Yesterday`, `Tomorrow` or `3 Dec`.
-String dayLabel(DateTime t) {
-  final now = DateTime.now();
+String dayLabel(DateTime t, [DateTime? now]) {
+  now ??= DateTime.now();
   if (sameDay(t, now)) return 'Today';
   if (sameDay(t, now.subtract(const Duration(days: 1)))) return 'Yesterday';
   if (sameDay(t, now.add(const Duration(days: 1)))) return 'Tomorrow';

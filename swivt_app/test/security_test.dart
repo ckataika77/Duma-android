@@ -19,6 +19,7 @@ class FakeStore extends AppStore {
     String method,
     String path, [
     Map<String, dynamic>? body,
+    String? key,
   ]) async {
     sent.add(('$method $path', body));
     final reply = replies['$method $path'] ?? const <String, dynamic>{};

@@ -442,32 +442,26 @@ final demoMenu = <MenuItem>[
   ),
 ];
 
-const riders = <Rider>[
-  Rider('Mphatso Phiri', 'Motorbike', 'LL 4821', '+265 99 512 3390'),
-  Rider('Chikondi Mwale', 'Bicycle', 'BC 118', '+265 88 731 0045'),
-  Rider('Yamikani Banda', 'Motorbike', 'LL 7730', '+265 99 204 7781'),
-];
-
 const faqs = <Faq>[
   Faq(
-    'How do I pay with Airtel Money or Mpamba?',
-    'Choose it at checkout. We send a payment request to your phone, and you approve it with your PIN. Your order is only placed once the payment goes through.',
+    'How do I pay?',
+    'In cash when you get your food, or with Airtel Money or TNM Mpamba. For mobile money you place the order, then approve the payment on your phone within 15 minutes. The restaurant gets the order once it is paid.',
   ),
   Faq(
-    'What is the delivery code?',
-    'Each delivery has a 4-digit code and a QR code. Your rider scans it or asks for it at the door, so your food only goes to you.',
+    'Can I order for later?',
+    'Yes, where the restaurant takes orders ahead. Choose a time on its page or at checkout, from an hour to seven days ahead.',
   ),
   Faq(
     'Can I cancel an order?',
-    'Yes, until the restaurant accepts it. After that the kitchen has started, so contact support and we will help.',
+    'Yes, until the restaurant accepts it. After that the kitchen has started, so call the restaurant.',
   ),
   Faq(
-    'Something is missing from my order',
-    'Open the order, tap Report a problem and choose the missing items. Refunds go to your DumaBuy wallet, usually within 15 minutes.',
+    'How do refunds work?',
+    'If you paid with mobile money and the order is cancelled or turned down, the money goes back to the number you paid with. The order shows when it was sent.',
   ),
   Faq(
-    'How do points work?',
-    'You earn 1 point for every MK 100 you spend on delivered orders. 500 points turn into MK 2,500 of wallet credit.',
+    'I disagree with a refund',
+    'When a paid order couldn’t be delivered, the restaurant decides what you get back. If it gives nothing, open the order and ask DumaBuy to look at it.',
   ),
 ];
 

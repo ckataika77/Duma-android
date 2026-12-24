@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -11,29 +11,15 @@ import 'api.dart';
 import 'catalog.dart';
 import 'fake_data.dart';
 import 'models.dart';
+import 'orders.dart';
 import 'trip.dart';
 import 'vault.dart';
 
 enum AddResult { added, otherRestaurant }
 
-class PlaceResult {
-  const PlaceResult({this.order, this.error});
-  final Order? order;
-  final String? error;
-}
-
-/// The single source of app state. Every rule a backend would enforce
-/// (cart, coupons, payment, order lifecycle, refunds) is enforced here, and
-/// a one-second ticker moves orders through their real stages.
+/// The single source of app state. What an account holds (orders, the cart,
+/// addresses) is the API's; this keeps the copy that screens show.
 class AppStore extends ChangeNotifier {
-  AppStore() {
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-  }
-
-  late final Timer _ticker;
-  final _rnd = Random(48);
-  final _timers = <Timer>[];
-
   // ───────────────────────── Session
   String language = 'English';
   bool onboarded = false;
@@ -57,11 +43,6 @@ class AppStore extends ChangeNotifier {
 
   /// The profile picture, a cropped JPEG in the app's documents folder.
   String? photoPath;
-  final notifyPrefs = <String, bool>{
-    'Offers and deals': true,
-    'SMS updates': false,
-    'Email receipts': true,
-  };
 
   /// Loads the saved session from the [Vault]. Call once before the app runs.
   /// Light, dark, or follow the phone. Not tied to the account.
@@ -182,7 +163,7 @@ class AppStore extends ChangeNotifier {
   /// Brings in what the account keeps, adding what was made before signing in.
   Future<void> _syncAccount() async {
     await loadAddresses();
-    await _saveCart();
+    await (_saveCart(), loadOrders()).wait;
   }
 
   /// Changes at every sign-out, so a late answer for one customer is never
@@ -207,10 +188,11 @@ class AppStore extends ChangeNotifier {
     String method,
     String path, [
     Map<String, dynamic>? body,
+    String? key,
   ]) async {
     final token = _token;
     try {
-      return await apiSend(method, path, body: body, token: token);
+      return await apiSend(method, path, body: body, token: token, key: key);
     } on ApiException catch (e) {
       if (e.status == 401 && token != null && _token == token) signOut();
       rethrow;
@@ -291,20 +273,11 @@ class AppStore extends ChangeNotifier {
     addresses.removeWhere((a) => a.id != 'current');
     if (address == null) selectedAddressId = addresses.firstOrNull?.id;
     // The next person on this phone must not see any of this.
-    for (final t in _timers) {
-      t.cancel();
-    }
-    _timers.clear();
     orders.clear();
+    ordersRead = moreOrders = false;
+    ordersError = null;
     notifications.clear();
-    tickets.clear();
-    _threads.clear();
-    typing.clear();
-    payMethods.clear();
-    preferredPayId = null;
-    wallet = points = 0;
-    walletTx.clear();
-    pointsTx.clear();
+    _plans.clear();
     _saveSession();
     notifyListeners();
   }
@@ -329,11 +302,6 @@ class AppStore extends ChangeNotifier {
       File(old).delete().catchError((_) => File(old));
     }
     _saveSession();
-    notifyListeners();
-  }
-
-  void setPref(String key, bool value) {
-    notifyPrefs[key] = value;
     notifyListeners();
   }
 
@@ -447,40 +415,6 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  // ───────────────────────── Saved payment methods
-  final payMethods = <SavedPay>[];
-  String? preferredPayId;
-
-  SavedPay? get preferredPay =>
-      payMethods.where((p) => p.id == preferredPayId).firstOrNull;
-
-  /// Saves a mobile money number. Returns an error message, or null.
-  String? addMobileMoney(PayMethod method, String number) {
-    if (payMethods.any((p) => p.method == method && p.number == number)) {
-      return '$number is already saved for ${method.label}';
-    }
-    final p = SavedPay(
-      id: 'p${DateTime.now().millisecondsSinceEpoch}',
-      method: method,
-      number: number,
-    );
-    payMethods.add(p);
-    preferredPayId ??= p.id;
-    notifyListeners();
-    return null;
-  }
-
-  void setPreferredPay(String id) {
-    preferredPayId = id;
-    notifyListeners();
-  }
-
-  void removePayMethod(String id) {
-    payMethods.removeWhere((p) => p.id == id);
-    if (preferredPayId == id) preferredPayId = payMethods.firstOrNull?.id;
-    notifyListeners();
-  }
-
   // ───────────────────────── Favourites and search
   final favourites = <String>{};
   bool isFavourite(String id) => signedIn && favourites.contains(id);
@@ -498,6 +432,42 @@ class AppStore extends ChangeNotifier {
 
   /// How the cart will reach the customer.
   Fulfilment mode = Fulfilment.delivery;
+
+  /// When the cart is for. Null is as soon as possible.
+  DateTime? when;
+
+  /// Times chosen at places that nothing was added from yet.
+  final _plans = <String, DateTime>{};
+
+  bool _holds(Restaurant r) =>
+      cart.isNotEmpty &&
+      cartRestaurant?.id == r.id &&
+      cartRestaurant?.branchPath == r.branchPath;
+
+  /// When food from [r] would be for: the cart's time if that is where it is
+  /// from, otherwise the one chosen on its page.
+  DateTime? whenFor(Restaurant r) {
+    if (_holds(r)) return when;
+    final plan = _plans[r.branchPath];
+    return plan != null && plan.isAfter(DateTime.now()) ? plan : null;
+  }
+
+  Fulfilment modeFor(Restaurant r) => _holds(r) ? mode : browsing;
+
+  /// Orders from [r] for [at], or as soon as possible. Gives what went wrong,
+  /// or null.
+  Future<String?> setWhen(Restaurant r, DateTime? at) {
+    final held = _holds(r);
+    if (held) {
+      when = at;
+    } else if (at == null) {
+      _plans.remove(r.branchPath);
+    } else {
+      _plans[r.branchPath!] = at;
+    }
+    notifyListeners();
+    return held ? _saveCart() : Future.value();
+  }
 
   void setMode(Fulfilment value) {
     if (mode == value) return;
@@ -549,8 +519,9 @@ class AppStore extends ChangeNotifier {
 
   final cart = <CartLine>[];
   Coupon? coupon;
-  bool cutlery = false;
-  String kitchenNote = '';
+
+  /// What the restaurant should know about the whole order.
+  String note = '';
 
   /// Empty until the API has offers.
   final coupons = <Coupon>[];
@@ -616,13 +587,28 @@ class AppStore extends ChangeNotifier {
   String? get cartProblem {
     final r = cartRestaurant;
     if (r == null) return null;
-    if (_branchRefusal != null) return _refusalText(r, _branchRefusal!, mode);
+    if (r.branchId == null) return 'You can’t order from ${r.name} here yet';
+    if (_badTime != null) return _timeText(r, _badTime!);
+    if (_branchRefusal != null) {
+      final text = _refusalText(r, _branchRefusal!, mode);
+      return _branchRefusal == 'closed' && when == null && r.takesLater
+          ? '$text. Choose a time to order for later'
+          : text;
+    }
     return cart.any((l) => l.refusal != null)
         ? 'Change or remove what isn’t available to go on'
         : null;
   }
 
   String? _branchRefusal;
+
+  /// Why the chosen time can't be kept, once the API has said so.
+  String? _badTime;
+
+  static String _timeText(Restaurant r, String reason) =>
+      reason == 'not_offered'
+      ? '${r.name} doesn’t take orders for later. Choose as soon as possible'
+      : 'The time you chose isn’t available any more. Choose another';
 
   static String _refusalText(Restaurant r, String reason, Fulfilment mode) =>
       switch (reason) {
@@ -657,7 +643,10 @@ class AppStore extends ChangeNotifier {
       if (!replace) return AddResult.otherRestaurant;
       _emptyCart();
     }
-    if (cart.isEmpty) mode = browsing;
+    if (cart.isEmpty) {
+      mode = browsing;
+      when = whenFor(r);
+    }
     cartRestaurant = r;
     final existing = cart.where((l) => l.key == line.key);
     if (existing.isNotEmpty) {
@@ -704,9 +693,10 @@ class AppStore extends ChangeNotifier {
     cart.clear();
     cartRestaurant = null;
     coupon = null;
-    cutlery = false;
-    kitchenNote = '';
-    _branchRefusal = null;
+    note = '';
+    when = null;
+    _totalMinor = null;
+    _branchRefusal = _badTime = null;
     _pickupMinimum = null;
   }
 
@@ -719,6 +709,11 @@ class AppStore extends ChangeNotifier {
   int? _cartVersion;
   int? _cartBranch;
   Fulfilment? _cartMode;
+  DateTime? _cartWhen;
+  int? _cartId;
+
+  /// The API's total for the cart, exactly as it gave it.
+  int? _totalMinor;
 
   /// Each line as the API last had it: what was sent, and a copy to put back.
   final _savedLines = <int, (Json, CartLine)>{};
@@ -739,12 +734,16 @@ class AppStore extends ChangeNotifier {
       signedIn ? _saving ??= _push(_session) : Future.value();
 
   void _forgetSavedCart() {
-    _cartVersion = _cartBranch = _cartMode = null;
-    _savedLines.clear();
+    _noSavedCart();
     _savedKitchen = null;
     _cartRead = _cartFresh = false;
     _saving = null;
     mode = browsing = Fulfilment.delivery;
+  }
+
+  void _noSavedCart() {
+    _cartId = _cartVersion = _cartBranch = _cartMode = _cartWhen = null;
+    _savedLines.clear();
   }
 
   Future<String?> _push(int session) async {
@@ -821,8 +820,7 @@ class AppStore extends ChangeNotifier {
     if (r == null || cart.isEmpty) {
       if (_cartVersion == null) return false;
       await _askCart(session, 'DELETE', 'cart', {'version': _cartVersion});
-      _cartVersion = _cartBranch = _cartMode = null;
-      _savedLines.clear();
+      _noSavedCart();
       return true;
     }
     final branch = r.branchId;
@@ -837,12 +835,25 @@ class AppStore extends ChangeNotifier {
           'address_id': ?at,
         }))!;
 
-    if (branch != _cartBranch || mode != _cartMode) {
+    if (branch != _cartBranch || mode != _cartMode || when != _cartWhen) {
       final moved = branch != _cartBranch;
-      final reply = await send('PUT', 'cart', {
-        'branch_id': branch,
-        'channel': mode.name,
-      });
+      final Json reply;
+      try {
+        reply = await send('PUT', 'cart', {
+          'branch_id': branch,
+          'channel': mode.name,
+          // Left out, the time stays as it is and isn't checked again.
+          if (moved || when != _cartWhen) 'scheduled_for': timeToApi(when),
+        });
+      } on ApiException catch (e) {
+        if (!moved || when == null || e.code != 'schedule_not_available') {
+          rethrow;
+        }
+        // Only the time is the problem; the dishes can still be saved.
+        _refused = _timeText(r, e.reason);
+        when = null;
+        return true;
+      }
       if (moved) {
         // Another branch is a new, empty cart.
         _savedLines.clear();
@@ -922,6 +933,7 @@ class AppStore extends ChangeNotifier {
     _cartVersion = c['version'] as int;
     _cartBranch = c['branch']['id'] as int;
     _cartMode = Fulfilment.values.byName(c['channel'] as String);
+    _cartWhen = timeFromApi(c['schedule']);
     if (_cartBranch != r.branchId) return;
     _savedKitchen = r;
     final here = [...cart];
@@ -951,8 +963,7 @@ class AppStore extends ChangeNotifier {
     if (c == null) {
       // A bundled restaurant's cart is only ever here.
       if (cartRestaurant?.branchId != null) _emptyCart();
-      _cartVersion = _cartBranch = _cartMode = null;
-      _savedLines.clear();
+      _noSavedCart();
       notifyListeners();
       return;
     }
@@ -961,32 +972,21 @@ class AppStore extends ChangeNotifier {
     final slug = c['restaurant']['slug'] as String;
     final branch = c['branch']['id'] as int;
     final path = '$slug/branches/$branch';
-    final near = [
-      ...restaurants,
-      ...otherRestaurants,
-      ?cartRestaurant,
-    ].where((r) => r.branchPath == path).firstOrNull;
-    var r = near;
-    var items = near == null ? const <MenuItem>[] : itemsFor(near.id);
-    if (r == null) {
-      final at = address?.at ?? homePin;
-      try {
-        (r, items) = await fetchKitchen(slug, branch, at, channel);
-      } catch (e) {
-        debugPrint('The cart’s restaurant could not be read: $e');
-        r = _kitchenNamed(c, path);
-      }
-      if (session != _session) return;
-      if (!restaurants.any((x) => x.id == r!.id)) {
-        final kitchen = r;
-        otherRestaurants = [kitchen];
-        menu = [...menu.where((m) => m.restaurantId != kitchen.id), ...items];
-      }
+    Restaurant r;
+    List<MenuItem> items;
+    try {
+      (r, items) = await _kitchen(slug, branch, channel);
+    } catch (e) {
+      debugPrint('The cart’s restaurant could not be read: $e');
+      (r, items) = (_kitchenNamed(c, path), const []);
+      _addKitchen(r, items);
     }
+    if (session != _session) return;
     final keep = cartRestaurant?.branchPath == path;
     if (!keep) _emptyCart();
     cartRestaurant = r;
     mode = channel;
+    when = timeFromApi(c['schedule']);
     cart.clear();
     _savedLines.clear();
     _savedKitchen = r;
@@ -997,6 +997,32 @@ class AppStore extends ChangeNotifier {
     }
     _apply(c);
     if (cart.isEmpty) _emptyCart();
+  }
+
+  /// A branch and its menu, from the list on screen or the API.
+  Future<(Restaurant, List<MenuItem>)> _kitchen(
+    String slug,
+    int branch,
+    Fulfilment channel,
+  ) async {
+    final path = '$slug/branches/$branch';
+    final near = [
+      ...restaurants,
+      ...otherRestaurants,
+      ?cartRestaurant,
+    ].where((r) => r.branchPath == path).firstOrNull;
+    if (near != null) return (near, itemsFor(near.id));
+    final session = _session;
+    final at = address?.at ?? homePin;
+    final (r, items) = await fetchKitchen(slug, branch, at, channel);
+    if (session == _session) _addKitchen(r, items);
+    return (r, items);
+  }
+
+  void _addKitchen(Restaurant r, List<MenuItem> items) {
+    if (restaurants.any((x) => x.id == r.id)) return;
+    otherRestaurants = [r];
+    menu = [...menu.where((m) => m.restaurantId != r.id), ...items];
   }
 
   /// The cart's restaurant when only its name is known.
@@ -1022,6 +1048,8 @@ class AppStore extends ChangeNotifier {
 
   /// Takes the prices and refusals from a reply, and the cart's new number.
   void _apply(Json c) {
+    _cartId = c['id'] as int?;
+    _cartWhen = timeFromApi(c['schedule']);
     _cartVersion = c['version'] as int;
     _cartBranch = c['branch']['id'] as int;
     _cartMode = Fulfilment.values.byName(c['channel'] as String);
@@ -1043,6 +1071,11 @@ class AppStore extends ChangeNotifier {
         ..refusal = refusal;
     }
     final quote = c['quote'] as Json?;
+    _totalMinor = quote?['total_minor'] as int?;
+    final time = quote?['schedule'] as Json?;
+    _badTime = time?['valid'] == false
+        ? time!['reason'] as String? ?? ''
+        : null;
     final branch = quote?['branch'] as Json?;
     _branchRefusal = branch?['accepting'] == false
         ? branch!['reason'] as String? ?? 'closed'
@@ -1072,6 +1105,7 @@ class AppStore extends ChangeNotifier {
       ..addAll(saved);
     cartRestaurant = _savedKitchen;
     mode = _cartMode ?? mode;
+    when = _cartWhen;
   }
 
   String _cartError(Object e) {
@@ -1086,14 +1120,12 @@ class AppStore extends ChangeNotifier {
         'not_offered',
         mode,
       ),
+      'schedule_not_available' when r != null => _timeText(r, e.reason),
+      'price_changed' =>
+        'The price has changed. Check the new total and order again',
       _ when e.status == 404 => 'That is no longer on the menu',
       _ => e.message,
     };
-  }
-
-  void setCutlery(bool v) {
-    cutlery = v;
-    notifyListeners();
   }
 
   /// Returns an error message, or null when the code was applied.
@@ -1119,313 +1151,201 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Puts a past order's dishes back in the cart, replacing what is there.
-  void reorder(Order o) {
-    _emptyCart();
-    cartRestaurant = o.restaurant;
-    mode = o.mode;
-    cart.addAll(o.lines.where((l) => l.item.available).map((l) => l.copy()));
-    if (cart.isEmpty) cartRestaurant = null;
-    notifyListeners();
-    _saveCart();
+  /// Orders the cart at [total], what the customer was shown, and empties it.
+  /// Throws an [ApiException] that says what is in the way.
+  Future<Order> checkout({
+    required String phone,
+    required bool online,
+    required int total,
+  }) async {
+    final session = _session;
+    final problem = await cartSaved ?? cartProblem;
+    if (problem != null) throw ApiException(0, problem);
+    final id = _cartId, exact = _totalMinor;
+    if (id == null || exact == null || !_cartFresh) {
+      unawaited(refreshQuote());
+      throw const ApiException(
+        0,
+        'Your cart is still loading. Try again in a moment',
+      );
+    }
+    if (kwachaFromApi(exact) != total) {
+      throw const ApiException(0, '', 'price_changed').withText(_cartError);
+    }
+    final body = {
+      'cart_id': id,
+      'version': _cartVersion,
+      'channel': mode.name,
+      'address_id': ?_cartAddress,
+      'contact_phone': phone.isEmpty ? null : phone,
+      'note': note.isEmpty ? null : note,
+      'scheduled_for': timeToApi(when),
+      'expected_total_minor': exact,
+      'payment_method': online ? 'online' : 'cash',
+    };
+    try {
+      final reply = await _checkout.send(
+        body,
+        (key) => account('POST', 'checkout', body, key),
+      );
+      final o = Order.fromApi(reply['data'] as Json);
+      if (session == _session) {
+        _emptyCart();
+        _noSavedCart();
+        _keepOrder(o);
+        notifyListeners();
+      }
+      return o;
+    } on ApiException catch (e) {
+      // Shows what changed. Without an answer the cart stays, so the same
+      // order can be sent again.
+      if (e.status >= 400 && e.status < 500 && session == _session) {
+        _cartFresh = false;
+        await _saveCart();
+      }
+      throw e.withText(_cartError);
+    }
   }
 
-  // ───────────────────────── Wallet and points
-  int wallet = 0;
-  final walletTx = <WalletTx>[];
-  int points = 0;
-  final pointsTx = <WalletTx>[];
-
-  void topUp(int amount, PayMethod via) {
-    wallet += amount;
-    walletTx.insert(0, WalletTx('Top up', via.label, amount, DateTime.now()));
-    _notify(
-      'Wallet topped up',
-      '${mk(amount)} added from ${via.label}',
-      Icons.account_balance_wallet_outlined,
-    );
-    notifyListeners();
-  }
-
-  String? redeemPoints() {
-    if (points < 500) return 'You need 500 points. You have $points';
-    points -= 500;
-    wallet += 2500;
-    pointsTx.insert(
-      0,
-      WalletTx('Redeemed', 'MK 2,500 wallet credit', -500, DateTime.now()),
-    );
-    walletTx.insert(
-      0,
-      WalletTx('Points redeemed', '500 points', 2500, DateTime.now()),
-    );
-    notifyListeners();
-    return null;
-  }
+  final _checkout = Attempt();
 
   // ───────────────────────── Orders
+  /// The latest first. Older ones come with [loadOrders].
   final orders = <Order>[];
 
-  List<Order> get activeOrders => orders.where((o) => o.status.active).toList();
-  List<Order> get pastOrders => orders.where((o) => !o.status.active).toList();
-  Order orderById(String id) => orders.firstWhere((o) => o.id == id);
+  /// Whether the list was read since signing in.
+  bool ordersRead = false;
+  bool moreOrders = false;
 
-  PlaceResult placeOrder({
-    required Fulfilment mode,
-    required PayMethod pay,
-    DateTime? scheduledFor,
-    String repeat = 'Once',
-    bool useWallet = false,
-    String riderNote = '',
-  }) {
-    final r = cartRestaurant;
-    if (r == null || cart.isEmpty) {
-      return const PlaceResult(error: 'Your cart is empty');
-    }
-    if (!signedIn) {
-      return const PlaceResult(error: 'Sign in to place your order');
-    }
-    if (subtotal < minOrder) {
-      return PlaceResult(
-        error: 'The minimum order at ${r.name} is ${mk(minOrder)}',
+  /// What the last read of the list failed with.
+  Object? ordersError;
+
+  static const _ordersPage = 20;
+
+  List<Order> get activeOrders => orders.where((o) => o.active).toList();
+  List<Order> get pastOrders => orders.where((o) => !o.active).toList();
+  Order? orderBy(String reference) =>
+      orders.where((o) => o.reference == reference).firstOrNull;
+
+  /// Where an order is from, when it is in the list on screen.
+  Restaurant? placeOf(Order o) => [...restaurants, ...otherRestaurants]
+      .where((r) => r.branchPath == '${o.slug}/branches/${o.branchId}')
+      .firstOrNull;
+
+  /// Reads the latest orders, or the next older ones.
+  Future<void> loadOrders({bool older = false}) async {
+    if (!signedIn) return;
+    final session = _session;
+    final page = older ? orders.length ~/ _ordersPage + 1 : 1;
+    try {
+      final reply = await account(
+        'GET',
+        'me/orders?per_page=$_ordersPage&page=$page',
       );
-    }
-    if (mode == Fulfilment.delivery && address == null) {
-      return const PlaceResult(error: 'Add a delivery address first');
-    }
-    if (mode == Fulfilment.delivery && !delivers) {
-      return PlaceResult(error: '${r.name} doesn’t deliver to this address');
-    }
-    if (!r.open && scheduledFor == null) {
-      return PlaceResult(
-        error:
-            '${r.name} is closed now. Schedule the order for after ${r.opens}',
-      );
-    }
-    final t = total(mode);
-    var walletUsed = 0;
-    if (pay == PayMethod.wallet) {
-      if (wallet < t) {
-        return PlaceResult(
-          error: 'Your wallet has ${mk(wallet)}. Top up or pay another way',
-        );
+      if (session != _session) return;
+      for (final j in reply['data'] as List) {
+        _keepOrder(Order.fromApi(j as Json));
       }
-      walletUsed = t;
-    } else if (useWallet) {
-      walletUsed = min(wallet, t);
+      moreOrders = orders.length < (reply['meta']['total'] as int);
+      ordersRead = true;
+      ordersError = null;
+    } catch (e) {
+      if (session != _session) return;
+      ordersError = e;
     }
-
-    final now = DateTime.now();
-    final o = Order(
-      id: 'SW-${48213 + orders.length * 7 + _rnd.nextInt(6)}',
-      restaurant: r,
-      lines: cart.map((l) => l.copy()).toList(),
-      mode: mode,
-      address: mode == Fulfilment.delivery ? address : null,
-      pay: pay,
-      subtotal: subtotal,
-      deliveryFee: deliveryFee(mode),
-      discount: discount(mode),
-      walletUsed: walletUsed,
-      placedAt: now,
-      handoverCode: '${1000 + _rnd.nextInt(9000)}',
-      couponCode: discount(mode) > 0 ? coupon?.code : null,
-      scheduledFor: scheduledFor,
-      repeat: repeat,
-      riderNote: riderNote,
-      kitchenNote: kitchenNote,
-      cutlery: cutlery,
-    );
-    o.events.add(OrderEvent(OrderStatus.placed, now));
-    if (walletUsed > 0) {
-      wallet -= walletUsed;
-      walletTx.insert(0, WalletTx('Order ${o.id}', r.name, -walletUsed, now));
-    }
-    orders.insert(0, o);
-    clearCart();
-    _notify(
-      'Order placed',
-      '${r.name} has your order ${o.id}',
-      Icons.receipt_long_outlined,
-      orderId: o.id,
-    );
-    notifyListeners();
-    return PlaceResult(order: o);
-  }
-
-  /// Returns an error message, or null when cancelled and refunded.
-  String? cancelOrder(Order o, String reason) {
-    if (!o.status.cancellable) {
-      return 'The kitchen has started cooking, so this order can no longer be cancelled. Contact support and we will help';
-    }
-    o.status = OrderStatus.cancelled;
-    o.cancelReason = reason;
-    o.events.add(OrderEvent(OrderStatus.cancelled, DateTime.now()));
-    final paidOnline = o.pay == PayMethod.cash ? 0 : o.dueOnMethod;
-    o.refunded = o.walletUsed + paidOnline;
-    if (o.refunded > 0) {
-      wallet += o.refunded;
-      walletTx.insert(
-        0,
-        WalletTx(
-          'Refund ${o.id}',
-          'Cancelled order',
-          o.refunded,
-          DateTime.now(),
-        ),
-      );
-    }
-    _notify(
-      'Order cancelled',
-      o.refunded > 0
-          ? '${mk(o.refunded)} is back in your DumaBuy wallet'
-          : 'Nothing was charged',
-      Icons.cancel_outlined,
-      orderId: o.id,
-    );
-    notifyListeners();
-    return null;
-  }
-
-  /// The rider (or counter) scans the customer's code. Wrong codes fail.
-  bool confirmHandover(Order o, String code) {
-    if (code != o.handoverCode || !o.awaitingHandover) return false;
-    o.riderProgress = 1;
-    _advance(o, OrderStatus.delivered);
-    notifyListeners();
-    return true;
-  }
-
-  void rate(
-    Order o, {
-    required int food,
-    int? rider,
-    List<String> tags = const [],
-    String text = '',
-  }) {
-    o.foodRating = food;
-    o.riderRating = rider;
-    points += 20;
-    pointsTx.insert(
-      0,
-      WalletTx('Review bonus', o.restaurant.name, 20, DateTime.now()),
-    );
     notifyListeners();
   }
 
-  // ───────────────────────── Order simulation
-  void _tick() {
-    final now = DateTime.now();
-    var changed = false;
-    for (final o in orders) {
-      if (!o.status.active) continue;
-      final secs = now.difference(o.stageStarted).inMilliseconds / 1000;
-      switch (o.status) {
-        case OrderStatus.placed:
-          if (secs >= 6) {
-            _advance(o, OrderStatus.confirmed);
-            changed = true;
-          }
-        case OrderStatus.confirmed:
-          final start = o.scheduledFor?.subtract(const Duration(minutes: 30));
-          if (start == null ? secs >= 6 : now.isAfter(start)) {
-            _advance(o, OrderStatus.preparing);
-            changed = true;
-          }
-        case OrderStatus.preparing:
-          if (o.isDelivery && o.rider == null && secs >= 5) {
-            o.rider = riders[_rnd.nextInt(riders.length)];
-            _notify(
-              'Rider assigned',
-              '${o.rider!.first} will collect your order from ${o.restaurant.name}',
-              Icons.two_wheeler_outlined,
-              orderId: o.id,
-            );
-            changed = true;
-          }
-          if (secs >= 14) {
-            _advance(o, OrderStatus.ready);
-            changed = true;
-          }
-        case OrderStatus.ready:
-          if (o.isDelivery && secs >= 6) {
-            _advance(o, OrderStatus.onTheWay);
-            changed = true;
-          }
-        case OrderStatus.onTheWay:
-          o.riderProgress = (secs / 24).clamp(0, 1);
-          changed = true;
-          if (secs >= 24) _advance(o, OrderStatus.arrived);
-        case OrderStatus.arrived:
-        case OrderStatus.delivered:
-        case OrderStatus.cancelled:
-          break;
+  /// Reads everything about one order. Throws what [account] throws.
+  Future<Order> readOrder(String reference) async {
+    final session = _session;
+    final reply = await account('GET', 'me/orders/$reference');
+    final o = Order.fromApi(reply['data'] as Json);
+    if (session == _session) {
+      _keepOrder(o);
+      notifyListeners();
+    }
+    return o;
+  }
+
+  void _keepOrder(Order o) {
+    final i = orders.indexWhere((x) => x.reference == o.reference);
+    if (i < 0) {
+      orders
+        ..add(o)
+        ..sort((a, b) => b.placedAt.compareTo(a.placedAt));
+      return;
+    }
+    final before = orders[i];
+    orders[i] = o.withDetailOf(before);
+    if (before.status != o.status) _notify(o);
+  }
+
+  /// Does something to an order, then reads it again: the restaurant may have
+  /// got there first. Throws what [account] throws.
+  Future<void> _change(Order o, Future<Object?> Function() act) async {
+    try {
+      await act();
+    } finally {
+      try {
+        await readOrder(o.reference);
+      } catch (e) {
+        debugPrint('Order not read: $e');
       }
     }
-    if (changed) notifyListeners();
   }
 
-  void _advance(Order o, OrderStatus s) {
-    final now = DateTime.now();
-    o.status = s;
-    o.stageStarted = now;
-    o.events.add(OrderEvent(s, now));
-    final r = o.restaurant.name;
-    switch (s) {
-      case OrderStatus.confirmed:
-        _notify(
-          'Order accepted',
-          '$r accepted ${o.id}',
-          Icons.check_circle_outline,
-          orderId: o.id,
-        );
-      case OrderStatus.preparing:
-        _notify(
-          'Cooking started',
-          '$r is making your food',
-          Icons.soup_kitchen_outlined,
-          orderId: o.id,
-        );
-      case OrderStatus.ready:
-        if (!o.isDelivery) {
-          _notify(
-            'Ready for pickup',
-            'Show your code at the counter at $r',
-            Icons.storefront_outlined,
-            orderId: o.id,
-          );
-        }
-      case OrderStatus.onTheWay:
-        _notify(
-          'On the way',
-          '${o.riderFirst} picked up your order',
-          Icons.two_wheeler_outlined,
-          orderId: o.id,
-        );
-      case OrderStatus.arrived:
-        _notify(
-          '${o.riderFirst} is outside',
-          'Have your delivery code ready',
-          Icons.qr_code_2_rounded,
-          orderId: o.id,
-        );
-      case OrderStatus.delivered:
-        final earned = o.total ~/ 100;
-        points += earned;
-        pointsTx.insert(0, WalletTx('Order ${o.id}', r, earned, now));
-        _notify(
-          o.isDelivery ? 'Delivered' : 'Collected',
-          'Enjoy your food. You earned $earned points',
-          Icons.done_all_rounded,
-          orderId: o.id,
-        );
-      case OrderStatus.placed:
-      case OrderStatus.cancelled:
-        break;
+  Future<void> cancelOrder(Order o, String reason) => _change(
+    o,
+    () => account('POST', 'me/orders/${o.reference}/cancel', {
+      'reason': reason.isEmpty ? null : reason,
+    }),
+  );
+
+  /// Asks DumaBuy to look at a refund the restaurant decided against.
+  Future<void> disputeRefund(Order o, String reason) => _change(
+    o,
+    () => account('POST', 'me/orders/${o.reference}/refund-dispute', {
+      'reason': reason,
+    }),
+  );
+
+  final _paying = Attempt();
+
+  /// Sends a payment request to [phone], which is approved there.
+  Future<void> payOrder(Order o, Network network, String phone) =>
+      _change(o, () {
+        final path = 'me/orders/${o.reference}/payments';
+        final body = {'network': network.api, 'phone': phone};
+        return _paying.send([
+          path,
+          body,
+        ], (key) => account('POST', path, body, key));
+      });
+
+  /// Puts a past order's dishes back in the cart, in place of what is there.
+  /// Gives how many are no longer on the menu. Throws what [account] throws.
+  Future<int> reorder(Order o) async {
+    final lines = (o.detail ?? (await readOrder(o.reference)).detail)!.lines;
+    final (r, items) = await _kitchen(o.slug, o.branchId, o.mode);
+    final found = [
+      for (final l in lines) lineFromApi({...l.json, 'id': 0}, items, r),
+    ].where((l) => l.item.available).toList();
+    if (found.isEmpty) {
+      throw const ApiException(404, 'None of these dishes are on the menu now');
     }
+    _emptyCart();
+    cartRestaurant = r;
+    mode = o.mode;
+    when = whenFor(r);
+    cart.addAll(found.map((l) => l.copy()));
+    notifyListeners();
+    unawaited(_saveCart());
+    return lines.length - found.length;
   }
 
   // ───────────────────────── Notifications
+  /// What happened to orders while the app was open.
   final notifications = <AppNotification>[];
   int get unread => notifications.where((n) => !n.read).length;
 
@@ -1441,164 +1361,20 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _notify(String title, String body, IconData icon, {String? orderId}) {
-    notifications.insert(
-      0,
-      AppNotification(
-        title: title,
-        body: body,
-        at: DateTime.now(),
-        icon: icon,
-        orderId: orderId,
-      ),
-    );
-  }
-
-  // ───────────────────────── Chat
-  final _threads = <String, List<ChatMessage>>{};
-  final typing = <String>{};
-
-  List<ChatMessage> thread(String id) =>
-      _threads.putIfAbsent(id, () => _opening(id));
-
-  List<ChatMessage> _opening(String id) {
-    final at = DateTime.now();
-    if (id.startsWith('rider:')) {
-      final o = orderById(id.substring(6));
-      return [
-        ChatMessage(
-          'Hi, this is ${o.riderFirst}. I\'m collecting your order from ${o.restaurant.name}.',
-          mine: false,
-          at: at,
-        ),
-      ];
-    }
-    if (id.startsWith('kitchen:')) {
-      final o = orderById(id.substring(8));
-      return [
-        ChatMessage(
-          'Hello from ${o.restaurant.name}. How can we help with your order?',
-          mine: false,
-          at: at,
-        ),
-      ];
-    }
-    if (id.startsWith('ticket:')) return [];
-    return [
-      ChatMessage(
-        '${signedIn ? 'Hi ${name.split(' ').first}' : 'Hi'}, you\'re chatting with DumaBuy support. What can we help with?',
-        mine: false,
-        at: at,
-      ),
-    ];
-  }
-
-  void send(String threadId, String text) {
-    final v = text.trim();
-    if (v.isEmpty) return;
-    thread(threadId).add(ChatMessage(v, mine: true));
-    typing.add(threadId);
-    notifyListeners();
-    _later(const Duration(milliseconds: 1800), () {
-      typing.remove(threadId);
-      thread(threadId).add(ChatMessage(_reply(threadId), mine: false));
-      notifyListeners();
-    });
-  }
-
-  String _reply(String id) {
-    if (id.startsWith('rider:')) {
-      const r = [
-        'Okay, noted.',
-        'I\'m about 5 minutes away.',
-        'Sure, I\'ll call when I\'m at the gate.',
-      ];
-      return r[_rnd.nextInt(r.length)];
-    }
-    if (id.startsWith('kitchen:')) {
-      return 'Thanks, we\'ve passed that to the kitchen.';
-    }
-    return 'Thanks for the details. An agent is looking into it now and will reply here.';
-  }
-
-  // ───────────────────────── Support tickets
-  final tickets = <Ticket>[];
-
-  Ticket report(
-    Order o, {
-    required String topic,
-    required List<CartLine> items,
-    required String details,
-    required String resolution,
-  }) {
-    final t = Ticket(
-      id: 'T-${1043 + tickets.length}',
-      orderId: o.id,
-      topic: topic,
-      details: details,
-      items: items,
-      resolution: resolution,
+  void _notify(Order o) => notifications.insert(
+    0,
+    AppNotification(
+      title: o.headline,
+      body: 'Order ${o.code} from ${o.restaurant}',
       at: DateTime.now(),
-    );
-    tickets.insert(0, t);
-    o.reported = true;
-    final thread = this.thread('ticket:${t.id}');
-    thread.add(ChatMessage('$topic on ${o.id}. $details', mine: true));
-    thread.add(
-      ChatMessage(
-        'Thanks, we\'ve opened ticket ${t.id}. An agent will look at it within 15 minutes.',
-        mine: false,
-      ),
-    );
-    notifyListeners();
-
-    _later(const Duration(seconds: 15), () {
-      t.status = TicketStatus.reviewing;
-      thread.add(
-        ChatMessage(
-          'I\'m checking this with ${o.restaurant.name} now.',
-          mine: false,
-        ),
-      );
-      notifyListeners();
-    });
-    _later(const Duration(seconds: 35), () {
-      t.status = TicketStatus.resolved;
-      final amount = items.fold(0, (a, l) => a + l.total);
-      if (resolution == 'Refund to my wallet' && amount > 0) {
-        wallet += amount;
-        walletTx.insert(
-          0,
-          WalletTx('Refund ${o.id}', topic, amount, DateTime.now()),
-        );
-        t.outcome = '${mk(amount)} refunded to your wallet';
-      } else {
-        t.outcome = 'Shared with ${o.restaurant.name}';
-      }
-      thread.add(
-        ChatMessage('Sorted. ${t.outcome}. Sorry about this.', mine: false),
-      );
-      _notify(
-        'Ticket ${t.id} resolved',
-        t.outcome!,
-        Icons.support_agent_outlined,
-        orderId: o.id,
-      );
-      notifyListeners();
-    });
-    return t;
-  }
-
-  void _later(Duration d, VoidCallback fn) => _timers.add(Timer(d, fn));
-
-  @override
-  void dispose() {
-    _ticker.cancel();
-    for (final t in _timers) {
-      t.cancel();
-    }
-    super.dispose();
-  }
+      icon: o.status.failed
+          ? Icons.cancel_outlined
+          : o.active
+          ? Icons.receipt_long_outlined
+          : Icons.done_all_rounded,
+      reference: o.reference,
+    ),
+  );
 }
 
 class StoreScope extends InheritedNotifier<AppStore> {

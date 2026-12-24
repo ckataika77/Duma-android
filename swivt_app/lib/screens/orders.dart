@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../data/models.dart';
+import '../data/api.dart';
+import '../data/orders.dart';
 import '../data/store.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
-import '../widgets/art.dart';
 import '../widgets/ui.dart';
 import 'entry.dart';
-import 'home.dart';
 import 'order_screen.dart';
-import 'rate.dart';
 import 'shell.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -20,6 +18,7 @@ class OrdersScreen extends StatefulWidget {
 
 class _OrdersScreenState extends State<OrdersScreen> {
   int _seg = 0;
+  bool _older = false;
 
   @override
   Widget build(BuildContext context) {
@@ -39,8 +38,31 @@ class _OrdersScreenState extends State<OrdersScreen> {
               SignInPrompt(
                 icon: Icons.receipt_long_outlined,
                 title: 'Sign in to see your orders',
-                body: 'Follow deliveries and order your favourites again',
+                body: 'Follow what you ordered and order it again',
               ),
+            ]
+          : !s.ordersRead
+          ? [
+              const SizedBox(height: 24),
+              if (s.ordersError == null)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 80),
+                  child: Center(
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else
+                EmptyState(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Your orders didn’t load',
+                  body: apiErrorText(s.ordersError!),
+                  action: SwButton(
+                    'Try again',
+                    compact: true,
+                    expand: false,
+                    onPressed: context.act.loadOrders,
+                  ),
+                ),
             ]
           : [
               if (next != null) ...[
@@ -79,8 +101,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       ? 'No orders on the way'
                       : 'No past orders yet',
                   body: _seg == 0
-                      ? 'Orders you place show up here while they are cooked and delivered'
-                      : 'Delivered and cancelled orders are kept here so you can reorder',
+                      ? 'What you order shows here, so you can follow it'
+                      : 'Finished orders are kept here so you can order them again',
                   action: SwButton(
                     'Find food',
                     compact: true,
@@ -91,13 +113,27 @@ class _OrdersScreenState extends State<OrdersScreen> {
               else
                 for (final (i, o) in list.indexed)
                   Padding(
-                    key: ValueKey('$_seg-${o.id}'),
+                    key: ValueKey('$_seg-${o.reference}'),
                     padding: const EdgeInsets.only(bottom: 10),
                     child: FadeRise(
                       index: i,
                       child: _seg == 0 ? _ActiveTile(o) : _PastTile(o),
                     ),
                   ),
+              if (_seg == 1 && s.moreOrders)
+                SwButton(
+                  'Show older orders',
+                  kind: BtnKind.quiet,
+                  loading: _older,
+                  onPressed: () async {
+                    setState(() => _older = true);
+                    await context.act.loadOrders(older: true);
+                    if (!context.mounted) return;
+                    setState(() => _older = false);
+                    final e = context.act.ordersError;
+                    if (e != null) toast(context, apiErrorText(e));
+                  },
+                ),
             ],
     );
   }
@@ -116,7 +152,7 @@ class _NextUpCard extends StatelessWidget {
       child: Material(
         color: Sw.accent,
         child: InkWell(
-          onTap: () => go(context, OrderScreen(orderId: o.id)),
+          onTap: () => go(context, OrderScreen(reference: o.reference)),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -138,7 +174,7 @@ class _NextUpCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      o.isDelivery ? 'ON THE WAY' : 'FOR PICKUP',
+                      o.isDelivery ? 'DELIVERY' : 'PICKUP',
                       style: T.caps.copyWith(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -153,29 +189,20 @@ class _NextUpCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      o.isDelivery
-                          ? 'Arrives around ${clock(o.etaAt)}'
-                          : 'Ready around ${clock(o.etaAt)}',
+                      capital(o.when),
                       style: T.small.fig.tint(ink.withValues(alpha: 0.7)),
                     ),
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        PlateArt(
-                          kind: o.lines.first.item.kind,
-                          image: o.lines.first.item.image,
-                          seed: o.lines.first.item.seed,
-                          width: 32,
-                          height: 32,
-                          radius: 999,
-                        ),
+                        OrderLogo(o, size: 32),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                o.restaurant.name,
+                                o.restaurant,
                                 style: T.small.copyWith(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -183,7 +210,7 @@ class _NextUpCard extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                o.id,
+                                'Order ${o.code}',
                                 style: T.meta.fig.copyWith(
                                   fontSize: 11,
                                   color: ink.withValues(alpha: 0.6),
@@ -202,7 +229,9 @@ class _NextUpCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            'Track order',
+                            o.status == OrderStatus.awaitingPayment
+                                ? 'Pay now'
+                                : 'Follow order',
                             style: T.small.copyWith(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
@@ -278,29 +307,22 @@ class _ActiveTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SwCard(
-      onTap: () => go(context, OrderScreen(orderId: o.id)),
+      onTap: () => go(context, OrderScreen(reference: o.reference)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              PlateArt(
-                kind: o.lines.first.item.kind,
-                image: o.lines.first.item.image,
-                seed: o.lines.first.item.seed,
-                width: 48,
-                height: 48,
-                radius: 12,
-              ),
+              OrderLogo(o),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(o.restaurant.name, style: T.label),
+                    Text(o.restaurant, style: T.label),
                     const SizedBox(height: 2),
                     Text(
-                      o.summary,
+                      _facts(o),
                       style: T.meta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -311,16 +333,13 @@ class _ActiveTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               StatusPill(o.shortStatus, progress: o.progress),
-              const Spacer(),
-              Text(
-                o.isDelivery
-                    ? 'Arrives ${clock(o.etaAt)}'
-                    : 'Ready ${clock(o.etaAt)}',
-                style: T.small.fig,
-              ),
+              Text(capital(o.when), style: T.small.fig),
             ],
           ),
         ],
@@ -335,31 +354,23 @@ class _PastTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cancelled = o.status == OrderStatus.cancelled;
     return SwCard(
-      onTap: () => go(context, OrderScreen(orderId: o.id)),
+      onTap: () => go(context, OrderScreen(reference: o.reference)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              PlateArt(
-                kind: o.lines.first.item.kind,
-                image: o.lines.first.item.image,
-                seed: o.lines.first.item.seed,
-                width: 48,
-                height: 48,
-                radius: 12,
-              ),
+              OrderLogo(o),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(o.restaurant.name, style: T.label),
+                    Text(o.restaurant, style: T.label),
                     const SizedBox(height: 2),
                     Text(
-                      '${dayLabel(o.placedAt)} · ${o.itemCount} ${o.itemCount == 1 ? 'item' : 'items'} · ${mk(o.total)}',
+                      '${capital(timeLabel(o.placedAt))} · ${_facts(o)}',
                       style: T.meta.fig,
                     ),
                   ],
@@ -367,53 +378,17 @@ class _PastTile extends StatelessWidget {
               ),
               StatusPill(
                 o.shortStatus,
-                tone: cancelled ? PillTone.bad : PillTone.done,
+                tone: o.status.failed ? PillTone.bad : PillTone.done,
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: SwButton(
-                  'Reorder',
-                  kind: BtnKind.secondary,
-                  compact: true,
-                  onPressed: () => reorderFlow(context, o),
-                ),
-              ),
-              if (!cancelled && !o.rated) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 5,
-                  child: SwButton(
-                    'Rate',
-                    kind: BtnKind.secondary,
-                    icon: Icons.star_outline_rounded,
-                    compact: true,
-                    onPressed: () => go(context, RateScreen(orderId: o.id)),
-                  ),
-                ),
-              ] else if (o.rated) ...[
-                const SizedBox(width: 16),
-                Row(
-                  children: [
-                    for (var i = 1; i <= 5; i++)
-                      Icon(
-                        i <= o.foodRating!
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
-                        size: 16,
-                        color: i <= o.foodRating! ? Sw.star : Sw.text4,
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
+          ReorderButton(o, compact: true),
         ],
       ),
     );
   }
 }
+
+String _facts(Order o) =>
+    '${o.itemCount} ${o.itemCount == 1 ? 'item' : 'items'} · ${mk(o.total)}';

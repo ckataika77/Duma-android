@@ -12,6 +12,7 @@ import 'home.dart';
 import 'offers.dart';
 import 'orders.dart';
 import '../widgets/count_badge.dart';
+import '../widgets/repeat.dart';
 import '../widgets/ui.dart';
 
 /// Bottom-of-screen space that clears the floating nav (and the cart bar).
@@ -55,7 +56,10 @@ class ShellScreenState extends State<ShellScreen> {
   }
 
   /// Tab 0 is Home, 1 Orders, 2 Offers, 3 Account.
-  void goTab(int i) => setState(() => tab = i);
+  void goTab(int i) {
+    setState(() => tab = i);
+    if (i == 1) context.act.loadOrders();
+  }
 
   static const _tabs = [
     (Icons.explore_outlined, 'Home'),
@@ -73,8 +77,7 @@ class ShellScreenState extends State<ShellScreen> {
     final leave = await confirmAction(
       context,
       title: 'Leave DumaBuy?',
-      body:
-          'Your cart and any order you\'re tracking stay here for when you come back.',
+      body: 'Your cart and orders stay here for when you come back.',
       confirmLabel: 'Leave',
       cancelLabel: 'Stay',
       icon: Icons.logout_rounded,
@@ -91,52 +94,56 @@ class ShellScreenState extends State<ShellScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _onBack();
       },
-      child: Scaffold(
-        extendBody: true,
-        body: Stack(
-          children: [
-            IndexedStack(
-              index: tab,
-              children: const [
-                HomeScreen(),
-                OrdersScreen(),
-                OffersScreen(),
-                AccountScreen(),
-              ],
-            ),
-            Positioned(
-              left: 16,
-              right: 16,
-              // Float just above the gesture bar; 22 on phones without one.
-              bottom: inset > 14 ? inset + 8 : 22,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSize(
-                    duration: Sw.med,
-                    curve: Sw.ease,
-                    // Hidden for now: the cart button in Home's top bar
-                    // carries the count. Set _cartBarOnHome to bring it back.
-                    child: _cartBarOnHome && s.cartCount > 0 && tab == 0
-                        ? const Padding(
-                            padding: EdgeInsets.only(bottom: 10),
-                            child: CartBar(),
-                          )
-                        : const SizedBox(width: double.infinity),
-                  ),
-                  Center(
-                    child: ToastClear(
-                      child: _PillNav(
-                        tab: tab,
-                        onTap: goTab,
-                        badges: [0, s.activeOrders.length, 0, 0],
-                      ),
-                    ),
-                  ),
+      child: Repeat(
+        every: s.activeOrders.isEmpty ? null : const Duration(seconds: 20),
+        read: context.act.loadOrders,
+        child: Scaffold(
+          extendBody: true,
+          body: Stack(
+            children: [
+              IndexedStack(
+                index: tab,
+                children: const [
+                  HomeScreen(),
+                  OrdersScreen(),
+                  OffersScreen(),
+                  AccountScreen(),
                 ],
               ),
-            ),
-          ],
+              Positioned(
+                left: 16,
+                right: 16,
+                // Float just above the gesture bar; 22 on phones without one.
+                bottom: inset > 14 ? inset + 8 : 22,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSize(
+                      duration: Sw.med,
+                      curve: Sw.ease,
+                      // Hidden for now: the cart button in Home's top bar
+                      // carries the count. Set _cartBarOnHome to bring it back.
+                      child: _cartBarOnHome && s.cartCount > 0 && tab == 0
+                          ? const Padding(
+                              padding: EdgeInsets.only(bottom: 10),
+                              child: CartBar(),
+                            )
+                          : const SizedBox(width: double.infinity),
+                    ),
+                    Center(
+                      child: ToastClear(
+                        child: _PillNav(
+                          tab: tab,
+                          onTap: goTab,
+                          badges: [0, s.activeOrders.length, 0, 0],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

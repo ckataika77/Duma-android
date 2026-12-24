@@ -296,22 +296,22 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       tag: 'Menus · Fees · Delivery times',
     ),
     (
-      eyebrow: 'Live tracking',
+      eyebrow: 'Order updates',
       title1: 'Follow it\n',
       title2: 'to your door.',
       body:
-          'See when the kitchen starts cooking, who is bringing it and where they are right now.',
+          'See when the restaurant accepts, when the kitchen starts cooking and when your food leaves.',
       tagIcon: Icons.delivery_dining_outlined,
-      tag: 'Kitchen · Rider · Your door',
+      tag: 'Accepted · Cooking · On the way',
     ),
     (
-      eyebrow: 'Safe handover',
-      title1: 'Hand over\n',
-      title2: 'with a code.',
+      eyebrow: 'Now or later',
+      title1: 'Pick a time,\n',
+      title2: 'pay your way.',
       body:
-          'Your rider scans your code at the door, so your food only goes to you. Pay with Airtel Money, Mpamba or cash.',
-      tagIcon: Icons.qr_code_2_rounded,
-      tag: 'Code · Mobile money · Cash',
+          'Order for right now, or up to seven days ahead. Pay with Airtel Money, TNM Mpamba or cash.',
+      tagIcon: Icons.schedule_rounded,
+      tag: 'Schedule · Mobile money · Cash',
     ),
   ];
 
@@ -423,17 +423,22 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _ => Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Sw.warmWhite,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const QrArt('SW-ONBOARD-4821', size: 150),
-          ),
+          Text('When do you want it?', style: T.label),
           const SizedBox(height: 14),
-          Text('4 8 2 1', style: T.title.fig),
-          Text('Show this to your rider', style: T.meta),
+          const Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              SwChip('12:00'),
+              SwChip('12:15'),
+              SwChip('12:30', selected: true),
+              SwChip('12:45'),
+              SwChip('13:00'),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Text('Airtel Money · TNM Mpamba · Cash', style: T.meta),
         ],
       ),
     },
@@ -817,7 +822,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 14),
             Text(
-              'Restaurants across Lilongwe, delivered by riders you can follow',
+              'Restaurants across Lilongwe, delivered or ready to pick up',
               style: T.body.copyWith(
                 fontSize: 14,
                 color: Sw.text.withValues(alpha: 0.55),

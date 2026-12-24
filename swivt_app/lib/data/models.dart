@@ -69,6 +69,7 @@ class Restaurant {
     this.branchPath,
     this.at,
     this.delivers = true,
+    this.takesLater = false,
   });
 
   final String id;
@@ -113,6 +114,9 @@ class Restaurant {
 
   /// False while browsing for pickup a place that doesn't deliver here.
   final bool delivers;
+
+  /// Whether it takes orders for a chosen time.
+  final bool takesLater;
 
   /// The branch's number in the API. Null for a bundled restaurant.
   int? get branchId => int.tryParse(branchPath?.split('/').last ?? '');
@@ -431,285 +435,23 @@ class Coupon {
 
 enum Fulfilment { delivery, pickup }
 
-enum PayMethod { airtel, mpamba, wallet, cash }
-
-extension PayMethodX on PayMethod {
-  String get label => switch (this) {
-    PayMethod.airtel => 'Airtel Money',
-    PayMethod.mpamba => 'TNM Mpamba',
-    PayMethod.wallet => 'DumaBuy wallet',
-    PayMethod.cash => 'Cash',
-  };
-
-  IconData get icon => switch (this) {
-    PayMethod.airtel || PayMethod.mpamba => Icons.phone_iphone_rounded,
-    PayMethod.wallet => Icons.account_balance_wallet_outlined,
-    PayMethod.cash => Icons.payments_outlined,
-  };
-
-  bool get mobileMoney => this == PayMethod.airtel || this == PayMethod.mpamba;
-}
-
-/// A mobile money number (Airtel or Mpamba) the customer keeps on file. The
-/// wallet and cash are always available, so they are never saved.
-class SavedPay {
-  const SavedPay({
-    required this.id,
-    required this.method,
-    required this.number,
-  });
-  final String id;
-  final PayMethod method;
-  final String number;
-
-  String get title => method.label;
-  String get detail => number;
-}
-
-enum OrderStatus {
-  placed,
-  confirmed,
-  preparing,
-  ready,
-  onTheWay,
-  arrived,
-  delivered,
-  cancelled,
-}
-
-extension OrderStatusX on OrderStatus {
-  bool get active => index < OrderStatus.delivered.index;
-  bool get cancellable =>
-      this == OrderStatus.placed || this == OrderStatus.confirmed;
-}
-
-class Rider {
-  const Rider(this.name, this.vehicle, this.plate, this.phone);
-  final String name;
-  final String vehicle;
-  final String plate;
-  final String phone;
-
-  String get first => name.split(' ').first;
-}
-
-class OrderEvent {
-  OrderEvent(this.status, this.at);
-  final OrderStatus status;
-  final DateTime at;
-}
-
-class Order {
-  Order({
-    required this.id,
-    required this.restaurant,
-    required this.lines,
-    required this.mode,
-    required this.address,
-    required this.pay,
-    required this.subtotal,
-    required this.deliveryFee,
-    required this.discount,
-    required this.walletUsed,
-    required this.placedAt,
-    required this.handoverCode,
-    this.couponCode,
-    this.scheduledFor,
-    this.repeat = 'Once',
-    this.riderNote = '',
-    this.kitchenNote = '',
-    this.cutlery = false,
-    this.status = OrderStatus.placed,
-    this.rider,
-  }) : stageStarted = placedAt;
-
-  final String id;
-  final Restaurant restaurant;
-  final List<CartLine> lines;
-  final Fulfilment mode;
-  final Address? address;
-  final PayMethod pay;
-  final int subtotal;
-  final int deliveryFee;
-  final int discount;
-  final int walletUsed;
-  final DateTime placedAt;
-  final String handoverCode;
-  final String? couponCode;
-  final DateTime? scheduledFor;
-  final String repeat;
-  final String riderNote;
-  final String kitchenNote;
-  final bool cutlery;
-
-  OrderStatus status;
-  Rider? rider;
-  double riderProgress = 0;
-  DateTime stageStarted;
-  final List<OrderEvent> events = [];
-  int? foodRating;
-  int? riderRating;
-  String? cancelReason;
-  int refunded = 0;
-  bool reported = false;
-
-  int get total => subtotal + deliveryFee - discount;
-
-  /// What the chosen method is charged once the wallet part is taken off.
-  int get dueOnMethod => total - walletUsed;
-  int get itemCount => lines.fold(0, (a, l) => a + l.qty);
-  String get summary => lines.map((l) => '${l.qty}× ${l.item.name}').join(', ');
-  bool get rated => foodRating != null;
-  bool get isDelivery => mode == Fulfilment.delivery;
-
-  DateTime get etaAt =>
-      (scheduledFor ?? placedAt).add(Duration(minutes: restaurant.etaMax));
-
-  DateTime? timeOf(OrderStatus s) {
-    for (final e in events) {
-      if (e.status == s) return e.at;
-    }
-    return null;
-  }
-
-  List<OrderStatus> get steps => isDelivery
-      ? const [
-          OrderStatus.placed,
-          OrderStatus.confirmed,
-          OrderStatus.preparing,
-          OrderStatus.ready,
-          OrderStatus.onTheWay,
-          OrderStatus.arrived,
-          OrderStatus.delivered,
-        ]
-      : const [
-          OrderStatus.placed,
-          OrderStatus.confirmed,
-          OrderStatus.preparing,
-          OrderStatus.ready,
-          OrderStatus.delivered,
-        ];
-
-  /// 0 to 1, how far along the route from order to hand-over.
-  double get progress {
-    final i = steps.indexOf(status);
-    if (i < 0) return 0;
-    var p = i / (steps.length - 1);
-    if (status == OrderStatus.onTheWay) {
-      p += riderProgress / (steps.length - 1);
-    }
-    return p.clamp(0, 1);
-  }
-
-  bool get awaitingHandover =>
-      (isDelivery && status == OrderStatus.arrived) ||
-      (!isDelivery && status == OrderStatus.ready);
-
-  String get riderFirst => rider?.first ?? 'your rider';
-
-  String get headline => switch (status) {
-    OrderStatus.placed => 'Waiting for ${restaurant.name} to accept',
-    OrderStatus.confirmed =>
-      scheduledFor != null
-          ? 'Scheduled for ${dayLabel(scheduledFor!).toLowerCase()} at ${clock(scheduledFor!)}'
-          : 'Accepted, cooking starts soon',
-    OrderStatus.preparing => 'The kitchen is cooking',
-    OrderStatus.ready =>
-      isDelivery
-          ? 'Packed and waiting for $riderFirst'
-          : 'Ready at the counter',
-    OrderStatus.onTheWay => '${rider?.first ?? 'Your rider'} is on the way',
-    OrderStatus.arrived => '${rider?.first ?? 'Your rider'} is at your door',
-    OrderStatus.delivered => isDelivery ? 'Delivered' : 'Collected',
-    OrderStatus.cancelled => 'Cancelled',
-  };
-
-  String get shortStatus => switch (status) {
-    OrderStatus.placed => 'Awaiting kitchen',
-    OrderStatus.confirmed => scheduledFor != null ? 'Scheduled' : 'Accepted',
-    OrderStatus.preparing => 'Cooking',
-    OrderStatus.ready => isDelivery ? 'Packed' : 'Ready',
-    OrderStatus.onTheWay => 'On the way',
-    OrderStatus.arrived => 'At your door',
-    OrderStatus.delivered => isDelivery ? 'Delivered' : 'Collected',
-    OrderStatus.cancelled => 'Cancelled',
-  };
-
-  String stepLabel(OrderStatus s) => switch (s) {
-    OrderStatus.placed => 'Order placed',
-    OrderStatus.confirmed => 'Accepted by ${restaurant.name}',
-    OrderStatus.preparing => 'Cooking',
-    OrderStatus.ready =>
-      isDelivery ? 'Packed for the rider' : 'Ready for pickup',
-    OrderStatus.onTheWay => 'Picked up by ${rider?.first ?? 'the rider'}',
-    OrderStatus.arrived => 'Rider at your door',
-    OrderStatus.delivered => isDelivery ? 'Delivered' : 'Collected',
-    OrderStatus.cancelled => 'Cancelled',
-  };
-}
-
-class WalletTx {
-  const WalletTx(this.title, this.detail, this.amount, this.at);
-  final String title;
-  final String detail;
-  final int amount;
-  final DateTime at;
-}
-
 class AppNotification {
   AppNotification({
     required this.title,
     required this.body,
     required this.at,
     required this.icon,
-    this.orderId,
+    this.reference,
     this.read = false,
   });
   final String title;
   final String body;
   final DateTime at;
   final IconData icon;
-  final String? orderId;
+
+  /// The order it is about.
+  final String? reference;
   bool read;
-}
-
-enum TicketStatus { open, reviewing, resolved }
-
-extension TicketStatusX on TicketStatus {
-  String get label => switch (this) {
-    TicketStatus.open => 'Open',
-    TicketStatus.reviewing => 'In review',
-    TicketStatus.resolved => 'Resolved',
-  };
-}
-
-class Ticket {
-  Ticket({
-    required this.id,
-    required this.orderId,
-    required this.topic,
-    required this.details,
-    required this.items,
-    required this.resolution,
-    required this.at,
-  });
-  final String id;
-  final String orderId;
-  final String topic;
-  final String details;
-  final List<CartLine> items;
-  final String resolution;
-  final DateTime at;
-  TicketStatus status = TicketStatus.open;
-  String? outcome;
-}
-
-class ChatMessage {
-  ChatMessage(this.text, {required this.mine, DateTime? at})
-    : at = at ?? DateTime.now();
-  final String text;
-  final bool mine;
-  final DateTime at;
 }
 
 class Faq {
