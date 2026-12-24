@@ -324,14 +324,18 @@ class _PaymentScreenState extends State<PaymentScreen> {
       ),
   ];
 
-  List<Widget> _paid(Order o, Payment p) => _message(
-    Icons.check_rounded,
-    'Payment received',
-    o.scheduledFor == null
-        ? '${o.restaurant} has your order. You paid ${mk(p.amount)}.'
-        : '${o.restaurant} has your order for ${timeLabel(o.scheduledFor!)}. You paid ${mk(p.amount)}.',
-    color: Sw.success,
-  );
+  List<Widget> _paid(Order o, Payment p) {
+    // Keeps the amount on one line.
+    final amount = mk(p.amount).replaceAll(' ', '\u00a0');
+    return _message(
+      Icons.check_rounded,
+      'Payment received',
+      o.scheduledFor == null
+          ? '${o.restaurant} has your order. You paid $amount.'
+          : '${o.restaurant} has your order for ${timeLabel(o.scheduledFor!)}. You paid $amount.',
+      color: Sw.success,
+    );
+  }
 
   List<Widget> _message(
     IconData icon,
