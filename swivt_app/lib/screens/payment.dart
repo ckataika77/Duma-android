@@ -40,6 +40,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
   final _phone = TextEditingController();
   Network? _network;
   bool _busy = false;
+
+  /// Whether the order is being put back in the cart.
+  bool _changing = false;
   String? _error;
 
   /// Why the order couldn't be read.
@@ -103,6 +106,18 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
+  /// Leaving before it is paid: the cart is empty by now, so say where the
+  /// order is, and offer it back.
+  Future<void> _onBack(Order o) async {
+    if (_changing) return;
+    final change = await askUnpaid(context, o, other: 'Pay later');
+    if (change == null || !mounted) return;
+    if (!change) return _leave();
+    setState(() => _changing = true);
+    await changeOrderFlow(context, o);
+    if (mounted) setState(() => _changing = false);
+  }
+
   Future<void> _read() async {
     try {
       await context.act.readOrder(widget.reference);
@@ -155,6 +170,16 @@ class _PaymentScreenState extends State<PaymentScreen> {
     final open = _open(o, p);
     final left = p.expiresAt.difference(DateTime.now()).inSeconds;
     final (String view, List<Widget> content) = switch (p.status) {
+      _ when _changing => (
+        'changing',
+        [
+          ..._heading(
+            'Changing your order',
+            'Your dishes are going back in your cart.',
+          ),
+          const _Notice(text: 'One moment'),
+        ],
+      ),
       'paid' => ('paid', _paid(o, p)),
       'verifying' => (
         'verifying',
@@ -188,37 +213,43 @@ class _PaymentScreenState extends State<PaymentScreen> {
         ),
       ),
     };
-    return Scaffold(
-      body: Repeat(
-        every: o.status == OrderStatus.awaitingPayment
-            ? const Duration(seconds: 4)
-            : null,
-        read: _read,
-        child: BarPage(
-          bar: TopBar('Payment', subtitle: '${o.restaurant}, ${o.code}'),
-          builder: (_, top) => ListView(
-            padding: EdgeInsets.fromLTRB(
-              Sw.pad,
-              top + 16,
-              Sw.pad,
-              MediaQuery.paddingOf(context).bottom + 32,
-            ),
-            children: [
-              if (_unread != null && open) ...[
-                Text(
-                  'Not up to date. ${apiErrorText(_unread!)}',
-                  style: T.small.tint(Sw.danger),
-                ),
-                const SizedBox(height: 16),
-              ],
-              FadeRise(
-                key: ValueKey(view),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: content,
-                ),
+    return PopScope(
+      canPop: !_changing && !(open && left > 0),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack(o);
+      },
+      child: Scaffold(
+        body: Repeat(
+          every: o.status == OrderStatus.awaitingPayment
+              ? const Duration(seconds: 4)
+              : null,
+          read: _read,
+          child: BarPage(
+            bar: TopBar('Payment', subtitle: '${o.restaurant}, ${o.code}'),
+            builder: (_, top) => ListView(
+              padding: EdgeInsets.fromLTRB(
+                Sw.pad,
+                top + 16,
+                Sw.pad,
+                MediaQuery.paddingOf(context).bottom + 32,
               ),
-            ],
+              children: [
+                if (_unread != null && open) ...[
+                  Text(
+                    'Not up to date. ${apiErrorText(_unread!)}',
+                    style: T.small.tint(Sw.danger),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                FadeRise(
+                  key: ValueKey(view),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: content,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1238,6 +1238,17 @@ class _ImageTag extends StatelessWidget {
   );
 }
 
+/// Says when dishes couldn't go back in the cart.
+void toastMissing(BuildContext context, int missing) {
+  if (missing == 0) return;
+  toast(
+    context,
+    missing == 1
+        ? 'One dish isn’t on the menu now and was left out'
+        : '$missing dishes aren’t on the menu now and were left out',
+  );
+}
+
 /// Puts a past order back in the cart, asking first if the cart has items.
 Future<void> reorderFlow(BuildContext context, Order o) async {
   final s = context.act;
@@ -1254,14 +1265,7 @@ Future<void> reorderFlow(BuildContext context, Order o) async {
   try {
     final missing = await s.reorder(o);
     if (!context.mounted) return;
-    if (missing > 0) {
-      toast(
-        context,
-        missing == 1
-            ? 'One dish isn’t on the menu now and was left out'
-            : '$missing dishes aren’t on the menu now and were left out',
-      );
-    }
+    toastMissing(context, missing);
     go(context, const CartScreen());
   } catch (e) {
     if (context.mounted) toast(context, apiErrorText(e));

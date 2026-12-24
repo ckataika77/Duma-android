@@ -10,6 +10,7 @@ import '../widgets/ticket.dart';
 import '../widgets/ui.dart';
 import 'checkout.dart';
 import 'entry.dart';
+import 'payment.dart';
 import 'restaurant.dart';
 import 'schedule.dart';
 import 'shell.dart';
@@ -95,6 +96,17 @@ class _CartScreenState extends State<CartScreen> {
     final r = s.cartRestaurant;
 
     if (r == null) {
+      final unpaid = s.unpaidOrder;
+      final find = SwButton(
+        'Find food',
+        compact: true,
+        expand: false,
+        kind: unpaid == null ? BtnKind.primary : BtnKind.secondary,
+        onPressed: () {
+          Navigator.of(context).popUntil((r) => r.isFirst);
+          ShellScreen.of(context)?.goTab(0);
+        },
+      );
       return Scaffold(
         body: BarPage(
           bar: const TopBar('Your cart'),
@@ -104,16 +116,25 @@ class _CartScreenState extends State<CartScreen> {
               child: EmptyState(
                 icon: Icons.shopping_bag_outlined,
                 title: 'Your cart is empty',
-                body: 'Add dishes from a restaurant and they will show up here',
-                action: SwButton(
-                  'Find food',
-                  compact: true,
-                  expand: false,
-                  onPressed: () {
-                    Navigator.of(context).popUntil((r) => r.isFirst);
-                    ShellScreen.of(context)?.goTab(0);
-                  },
-                ),
+                // Placing an order empties the cart, paid or not.
+                body: unpaid == null
+                    ? 'Add dishes from a restaurant and they will show up here'
+                    : 'Your order from ${unpaid.restaurant} is placed but not paid yet',
+                action: unpaid == null
+                    ? find
+                    : Column(
+                        children: [
+                          SwButton(
+                            'Pay now',
+                            compact: true,
+                            expand: false,
+                            onPressed: () =>
+                                goPay(Navigator.of(context), unpaid.reference),
+                          ),
+                          const SizedBox(height: 10),
+                          find,
+                        ],
+                      ),
               ),
             ),
           ),
@@ -184,9 +205,11 @@ class _CartScreenState extends State<CartScreen> {
                                 color: Sw.text2,
                               ),
                               const SizedBox(width: 10),
-                              Text(
-                                'Add more from ${r.name}',
-                                style: T.label.regular,
+                              Expanded(
+                                child: Text(
+                                  'Add more from ${r.name}',
+                                  style: T.label.regular,
+                                ),
                               ),
                             ],
                           ),

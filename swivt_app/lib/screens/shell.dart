@@ -243,7 +243,7 @@ class _NavItem extends StatelessWidget {
     return Semantics(
       button: true,
       selected: active,
-      label: badge > 0 ? '$label, $badge new' : label,
+      label: badge > 0 ? '$label, $badge in progress' : label,
       excludeSemantics: true,
       child: Tooltip(
         message: label,

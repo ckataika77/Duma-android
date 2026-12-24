@@ -1223,6 +1223,10 @@ class AppStore extends ChangeNotifier {
   static const _ordersPage = 20;
 
   List<Order> get activeOrders => orders.where((o) => o.active).toList();
+
+  /// The latest order still to be paid for.
+  Order? get unpaidOrder =>
+      orders.where((o) => o.status == OrderStatus.awaitingPayment).firstOrNull;
   List<Order> get pastOrders => orders.where((o) => !o.active).toList();
   Order? orderBy(String reference) =>
       orders.where((o) => o.reference == reference).firstOrNull;
@@ -1325,7 +1329,9 @@ class AppStore extends ChangeNotifier {
 
   /// Puts a past order's dishes back in the cart, in place of what is there.
   /// Gives how many are no longer on the menu. Throws what [account] throws.
-  Future<int> reorder(Order o) async {
+  /// With [same], for the same time and with the same note, as far as that time
+  /// is still to come.
+  Future<int> reorder(Order o, {bool same = false}) async {
     final lines = (o.detail ?? (await readOrder(o.reference)).detail)!.lines;
     final (r, items) = await _kitchen(o.slug, o.branchId, o.mode);
     final found = [
@@ -1337,11 +1343,30 @@ class AppStore extends ChangeNotifier {
     _emptyCart();
     cartRestaurant = r;
     mode = o.mode;
-    when = whenFor(r);
+    final at = o.scheduledFor;
+    when = !same
+        ? whenFor(r)
+        : at != null && at.isAfter(DateTime.now())
+        ? at
+        : null;
+    if (same) note = o.detail?.note ?? '';
     cart.addAll(found.map((l) => l.copy()));
     notifyListeners();
     unawaited(_saveCart());
     return lines.length - found.length;
+  }
+
+  /// Cancels an order that isn't paid and puts its dishes back in the cart,
+  /// as [reorder] does. Placing it had emptied the cart.
+  Future<int> changeOrder(Order o) async {
+    // It may have been paid, or have run out of time, since it was last read.
+    final now = await readOrder(o.reference);
+    if (now.status == OrderStatus.awaitingPayment) {
+      await cancelOrder(now, '');
+    } else if (now.status != OrderStatus.cancelled) {
+      throw const ApiException(409, 'This order is paid, so it stays as it is');
+    }
+    return reorder(now, same: true);
   }
 
   // ───────────────────────── Notifications

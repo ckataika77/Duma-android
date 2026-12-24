@@ -10,6 +10,7 @@ import 'package:swivt_app/data/fake_data.dart';
 import 'package:swivt_app/data/models.dart';
 import 'package:swivt_app/data/orders.dart';
 import 'package:swivt_app/data/store.dart';
+import 'package:swivt_app/screens/cart.dart';
 import 'package:swivt_app/screens/checkout.dart';
 import 'package:swivt_app/screens/order_screen.dart';
 import 'package:swivt_app/screens/orders.dart';
@@ -280,6 +281,73 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('leaving before paying keeps the order, or puts it back', (
+    tester,
+  ) async {
+    s.browsing = Fulfilment.pickup;
+    s.addToCart(CartLine(item: dish(9), size: large, extras: const [chips]));
+    await show(tester, const CheckoutScreen());
+    await tester.tap(find.text('Cash'));
+    await settle(tester);
+    await tester.tap(find.text('Airtel Money or TNM Mpamba'));
+    await settle(tester);
+    expect(find.textContaining('Slide to payment'), findsOneWidget);
+    await slide(tester);
+    expect(find.byType(PaymentScreen), findsOneWidget);
+    expect(s.cart, isEmpty);
+
+    // Closing the sheet stays on paying.
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('This order isn’t paid yet'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(PaymentScreen), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tester.tap(find.text('Pay later'));
+    await settle(tester);
+    expect(find.byType(PaymentScreen), findsNothing);
+    expect(s.placed.single['status'], 'awaiting_payment');
+
+    // From the order's own page this time.
+    final change = find.widgetWithText(SwButton, 'Change my order');
+    await tester.scrollUntilVisible(change, 200);
+    await settle(tester);
+    await tester.tap(change);
+    await settle(tester);
+    await tester.tap(change.last);
+    await settle(tester);
+    expect(s.placed.single['status'], 'cancelled');
+    expect(find.byType(CartScreen), findsOneWidget);
+    expect(s.cart, isNotEmpty);
+    await close(tester);
+  });
+
+  testWidgets('an empty cart leads to the order that isn’t paid', (
+    tester,
+  ) async {
+    s.placed.add(order(online: true, status: 'awaiting_payment'));
+    s.loadOrders();
+    await show(tester, const CartScreen());
+    expect(find.textContaining('placed but not paid yet'), findsOneWidget);
+    await tester.tap(find.text('Pay now'));
+    await settle(tester);
+    expect(find.byType(PaymentScreen), findsOneWidget);
+    await close(tester);
+  });
+
+  test('an order that was paid meanwhile isn’t changed', () async {
+    final o = order(online: true, status: 'awaiting_payment');
+    s.placed.add(o);
+    final seen = await s.readOrder('REF1');
+    s.move(o, 'pending');
+    await expectLater(s.changeOrder(seen), throwsA(isA<ApiException>()));
+    expect(o['status'], 'pending');
+    expect(s.cart, isEmpty);
+  });
+
   testWidgets('a try from another number isn’t swapped for the account’s', (
     tester,
   ) async {
@@ -310,6 +378,8 @@ void main() {
     await settle(tester);
     expect(find.byType(PaymentScreen), findsOneWidget);
     await tester.tap(find.byType(BackChip));
+    await settle(tester);
+    await tester.tap(find.text('Pay later'));
     await settle(tester);
     expect(find.byType(PaymentScreen), findsNothing);
     expect(find.text('Pay MK 5,500'), findsOneWidget);

@@ -9,6 +9,7 @@ import '../utils/format.dart';
 import '../widgets/map.dart';
 import '../widgets/repeat.dart';
 import '../widgets/ui.dart';
+import 'cart.dart';
 import 'home.dart';
 import 'payment.dart';
 import 'restaurant.dart' show KitchenLogo;
@@ -137,6 +138,14 @@ class OrderScreen extends StatefulWidget {
 
 class _OrderScreenState extends State<OrderScreen> {
   Object? _error;
+  bool _changing = false;
+
+  Future<void> _change(Order o) async {
+    if (await askUnpaid(context, o, other: 'Close') != true || !mounted) return;
+    setState(() => _changing = true);
+    await changeOrderFlow(context, o);
+    if (mounted) setState(() => _changing = false);
+  }
 
   @override
   void initState() {
@@ -300,6 +309,15 @@ class _OrderScreenState extends State<OrderScreen> {
                 InfoRow('Call ${o.restaurant}', place.phone),
               ],
               const SizedBox(height: 28),
+              if (o.status == OrderStatus.awaitingPayment) ...[
+                SwButton(
+                  'Change my order',
+                  kind: BtnKind.secondary,
+                  loading: _changing,
+                  onPressed: () => _change(o),
+                ),
+                const SizedBox(height: 10),
+              ],
               if (o.cancellable)
                 SwButton(
                   'Cancel order',
@@ -431,6 +449,42 @@ class OrderUnread extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Asks what to do with an order that isn't paid: true to change it. The
+/// button named [other] gives false, and closing the sheet null.
+Future<bool?> askUnpaid(
+  BuildContext context,
+  Order o, {
+  required String other,
+}) {
+  final asked = o.detail?.payment?.last?.status == 'processing';
+  return chooseAction(
+    context,
+    title: 'This order isn’t paid yet',
+    body: [
+      'It waits under Orders until the time to pay runs out. To change it, we cancel it and put the dishes back in your cart.',
+      if (context.act.cart.isNotEmpty) 'They replace what is in your cart now.',
+      if (asked)
+        'Don’t approve the payment request on your phone then. If you already did, the money comes back to you.',
+    ].join(' '),
+    confirmLabel: 'Change my order',
+    cancelLabel: other,
+  );
+}
+
+/// Puts an unpaid order's dishes back in the cart, and opens it.
+Future<void> changeOrderFlow(BuildContext context, Order o) async {
+  final nav = Navigator.of(context);
+  try {
+    final missing = await context.act.changeOrder(o);
+    if (!context.mounted) return;
+    toastMissing(context, missing);
+    nav.popUntil((route) => route.isFirst);
+    nav.push(MaterialPageRoute<void>(builder: (_) => const CartScreen()));
+  } catch (e) {
+    if (context.mounted) toast(context, apiErrorText(e));
   }
 }
 

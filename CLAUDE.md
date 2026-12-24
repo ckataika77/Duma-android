@@ -53,7 +53,8 @@ flutter run
   twice. `expected_total_minor` only confirms the price that was shown.
 - Placing an order turns the cart into the order, so the cart is empty from then
   on. A mobile money order is placed before it is paid, and waits as
-  `awaitingPayment`.
+  `awaitingPayment`. Leaving `PaymentScreen` before that asks to pay later or
+  change it; `changeOrder` (`store.dart`) cancels it and fills the cart again.
 - The local payment provider is a pretend one that never answers by itself, so a
   payment started there stays unpaid until it is settled by hand.
 - Never run the API's own tests (`php artisan test`, `composer test`) against a

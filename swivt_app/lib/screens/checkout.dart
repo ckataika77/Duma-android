@@ -418,7 +418,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
           BottomCta(
             child: SlideToConfirm(
-              label: 'Slide to order · ${mk(total)}',
+              // Mobile money is paid on the next page.
+              label:
+                  '${_online ? 'Slide to payment' : 'Slide to order'} · ${mk(total)}',
               loading: _placing,
               onConfirmed: () => _place(total),
             ),

@@ -1453,73 +1453,92 @@ Future<bool> confirmAction(
   String cancelLabel = 'Cancel',
   bool danger = false,
   IconData? icon,
-}) async {
-  final r = await showModalBottomSheet<bool>(
-    context: context,
-    backgroundColor: Sw.surface1,
-    barrierColor: Colors.black.withValues(alpha: 0.6),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
-    builder: (c) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Sw.surface3,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+}) async =>
+    await chooseAction(
+      context,
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      danger: danger,
+      icon: icon,
+    ) ??
+    false;
+
+/// [confirmAction] where the other button is a choice too: null when the sheet
+/// is closed without choosing.
+Future<bool?> chooseAction(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String confirmLabel,
+  required String cancelLabel,
+  bool danger = false,
+  IconData? icon,
+}) => showModalBottomSheet<bool>(
+  context: context,
+  backgroundColor: Sw.surface1,
+  barrierColor: Colors.black.withValues(alpha: 0.6),
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+  ),
+  builder: (c) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Sw.surface3,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 18),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: T.title.copyWith(letterSpacing: -0.6),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              body,
-              textAlign: TextAlign.center,
-              style: T.body.copyWith(fontSize: 14, height: 1.45),
-            ),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: SwButton(
-                    cancelLabel,
-                    kind: BtnKind.secondary,
-                    onPressed: () => Navigator.pop(c, false),
-                  ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: T.title.copyWith(letterSpacing: -0.6),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: T.body.copyWith(fontSize: 14, height: 1.45),
+          ),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: SwButton(
+                  cancelLabel,
+                  kind: BtnKind.secondary,
+                  onPressed: () => Navigator.pop(c, false),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 9,
-                  child: SwButton(
-                    confirmLabel,
-                    icon: icon,
-                    kind: danger ? BtnKind.danger : BtnKind.primary,
-                    onPressed: () => Navigator.pop(c, true),
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 9,
+                child: SwButton(
+                  confirmLabel,
+                  icon: icon,
+                  kind: danger ? BtnKind.danger : BtnKind.primary,
+                  onPressed: () => Navigator.pop(c, true),
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     ),
-  );
-  return r ?? false;
-}
+  ),
+);
 
 /// A tab page as evens builds them: the content scrolls under a header that
 /// is clear at rest and turns frosted, with a hairline, once content passes
