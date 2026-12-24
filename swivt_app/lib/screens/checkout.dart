@@ -10,6 +10,7 @@ import '../widgets/slide_confirm.dart';
 import '../widgets/ui.dart';
 import 'addresses.dart';
 import 'order_screen.dart';
+import 'payment.dart';
 import 'schedule.dart';
 import 'security.dart';
 
@@ -149,15 +150,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         total: total,
       );
       if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(
-          // One to be paid goes straight to paying.
-          builder: (_) => online
-              ? OrderScreen(reference: o.reference)
-              : OrderPlacedScreen(o),
-        ),
-        (route) => route.isFirst,
-      );
+      final nav = Navigator.of(context);
+      if (online) {
+        nav.popUntil((route) => route.isFirst);
+        goPay(nav, o.reference);
+      } else {
+        nav.pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => OrderPlacedScreen(o)),
+          (route) => route.isFirst,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {

@@ -8,6 +8,7 @@ import '../utils/format.dart';
 import '../widgets/ui.dart';
 import 'entry.dart';
 import 'order_screen.dart';
+import 'payment.dart';
 import 'shell.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -152,7 +153,9 @@ class _NextUpCard extends StatelessWidget {
       child: Material(
         color: Sw.accent,
         child: InkWell(
-          onTap: () => go(context, OrderScreen(reference: o.reference)),
+          onTap: () => o.status == OrderStatus.awaitingPayment
+              ? goPay(Navigator.of(context), o.reference)
+              : go(context, OrderScreen(reference: o.reference)),
           child: Stack(
             clipBehavior: Clip.none,
             children: [

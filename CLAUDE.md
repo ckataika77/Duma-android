@@ -69,6 +69,9 @@ flutter run
   hours, menus, cuisines, delivery quotes, order times, checkout, orders and
   mobile money payments. Nothing about an order is simulated.
 - `lib/data/orders.dart`: `Order`, its statuses, payment and refunds.
+- Paying is `PaymentScreen` (`lib/screens/payment.dart`), laid out like
+  evens_app's bank transfer screen. Open it with `goPay`, which puts the order's
+  page under it. `PaymentCard` on that page only sums the payment up.
 - `docs/waiting-for-api/` holds the old simulated wallet, chat, rating and saved
   payment number screens. They aren't compiled.
 - The cart changes on screen at once, then `_push` in `store.dart` sends what

@@ -13,6 +13,7 @@ import 'package:swivt_app/data/store.dart';
 import 'package:swivt_app/screens/checkout.dart';
 import 'package:swivt_app/screens/order_screen.dart';
 import 'package:swivt_app/screens/orders.dart';
+import 'package:swivt_app/screens/payment.dart';
 import 'package:swivt_app/screens/restaurant.dart';
 import 'package:swivt_app/theme/theme.dart';
 import 'package:swivt_app/widgets/slide_confirm.dart';
@@ -245,7 +246,7 @@ void main() {
     await slide(tester);
 
     // Straight to paying, on the network the number is on.
-    expect(find.byType(OrderScreen), findsOneWidget);
+    expect(find.byType(PaymentScreen), findsOneWidget);
     expect(find.text('Pay MK 4,500'), findsOneWidget);
     expect(s.placed.single['note'], 'No onions');
     await tester.tap(find.text('Pay now'));
@@ -253,6 +254,8 @@ void main() {
     expect(find.text('Check your phone'), findsOneWidget);
     final p = s.placed.single['payment'] as Json;
     expect(p['charges'][0]['network'], 'tnm_mpamba');
+    expect(find.text('Waiting for your payment'), findsOneWidget);
+    expect(find.text('Ending 4567'), findsOneWidget);
     expect(find.text('Pay now'), findsNothing);
 
     // Turned down there, then paid: the page finds out by itself.
@@ -266,6 +269,12 @@ void main() {
     s.move(s.placed.single, 'pending');
     await tester.pump(const Duration(seconds: 4));
     await settle(tester);
+    expect(find.text('Payment received'), findsOneWidget);
+
+    // It closes by itself, onto the order.
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(find.byType(PaymentScreen), findsNothing);
     expect(find.text('Paid MK 4,500'), findsOneWidget);
     expect(find.text('Waiting for New Place to accept'), findsOneWidget);
     await close(tester);
@@ -281,13 +290,65 @@ void main() {
       'phone_last4': '9999',
     });
     s.placed.add(o);
-    await show(tester, const OrderScreen(reference: 'REF1'));
+    await show(tester, const PaymentScreen(reference: 'REF1'));
     expect(find.textContaining('ending 9999'), findsOneWidget);
     expect(find.text('+265 88 123 4567'), findsNothing);
     await tester.tap(find.text('Pay now'));
     await settle(tester);
     expect(find.text('Enter the number to pay from'), findsOneWidget);
     expect((o['payment']['charges'] as List), hasLength(1));
+    await close(tester);
+  });
+
+  testWidgets('an unpaid order opens paying, and leaving it shows the order', (
+    tester,
+  ) async {
+    s.placed.add(order(online: true, status: 'awaiting_payment'));
+    s.loadOrders();
+    await show(tester, const Scaffold(body: OrdersScreen()));
+    await tester.tap(find.text('Pay now'));
+    await settle(tester);
+    expect(find.byType(PaymentScreen), findsOneWidget);
+    await tester.tap(find.byType(BackChip));
+    await settle(tester);
+    expect(find.byType(PaymentScreen), findsNothing);
+    expect(find.text('Pay MK 5,500'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^Pay before \d\d:\d\d and')),
+      findsOneWidget,
+    );
+    // The order's own button goes back to it.
+    await tester.tap(find.text('Pay now'));
+    await settle(tester);
+    expect(find.byType(PaymentScreen), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('paying says when it is late, being checked or closed', (
+    tester,
+  ) async {
+    final o = order(online: true, status: 'awaiting_payment');
+    final p = o['payment'] as Json;
+    s.placed.add(o);
+    p['expires_at'] = '2020-01-01T00:00:00Z';
+    await show(tester, const PaymentScreen(reference: 'REF1'));
+    expect(find.text('The time to pay has run out'), findsOneWidget);
+    expect(find.text('Pay now'), findsNothing);
+    p['status'] = 'verifying';
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    expect(find.textContaining('Don’t pay again'), findsOneWidget);
+    p['status'] = 'closed';
+    s.move(o, 'cancelled');
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    expect(find.text('This order is closed'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a payment that can’t be read says so', (tester) async {
+    await show(tester, const PaymentScreen(reference: 'NOPE'));
+    expect(find.text('We can’t find this order'), findsOneWidget);
     await close(tester);
   });
 

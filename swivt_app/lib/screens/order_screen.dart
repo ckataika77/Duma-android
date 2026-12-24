@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +10,7 @@ import '../widgets/map.dart';
 import '../widgets/repeat.dart';
 import '../widgets/ui.dart';
 import 'home.dart';
+import 'payment.dart';
 import 'restaurant.dart' show KitchenLogo;
 import 'shell.dart';
 
@@ -160,30 +159,14 @@ class _OrderScreenState extends State<OrderScreen> {
     final d = o?.detail;
     final error = _error;
     if (o == null || d == null) {
-      return Scaffold(
-        body: BarPage(
-          bar: TopBar(o?.code ?? 'Order', subtitle: o?.restaurant),
-          builder: (_, top) => Center(
-            child: error == null
-                ? const CircularProgressIndicator(strokeWidth: 2)
-                : EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    title: error is ApiException && error.status == 404
-                        ? 'We can’t find this order'
-                        : 'This order didn’t load',
-                    body: apiErrorText(error),
-                    action: SwButton(
-                      'Try again',
-                      compact: true,
-                      expand: false,
-                      onPressed: () {
-                        setState(() => _error = null);
-                        _read();
-                      },
-                    ),
-                  ),
-          ),
-        ),
+      return OrderUnread(
+        title: o?.code ?? 'Order',
+        subtitle: o?.restaurant,
+        error: error,
+        retry: () {
+          setState(() => _error = null);
+          _read();
+        },
       );
     }
     final place = context.store.placeOf(o);
@@ -409,6 +392,48 @@ class _OrderScreenState extends State<OrderScreen> {
   }
 }
 
+/// In place of an order while it is read, or when that failed.
+class OrderUnread extends StatelessWidget {
+  const OrderUnread({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.error,
+    required this.retry,
+  });
+  final String title;
+  final String? subtitle;
+  final Object? error;
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = this.error;
+    return Scaffold(
+      body: BarPage(
+        bar: TopBar(title, subtitle: subtitle),
+        builder: (_, top) => Center(
+          child: error == null
+              ? const CircularProgressIndicator(strokeWidth: 2)
+              : EmptyState(
+                  icon: Icons.receipt_long_outlined,
+                  title: error is ApiException && error.status == 404
+                      ? 'We can’t find this order'
+                      : 'This order didn’t load',
+                  body: apiErrorText(error),
+                  action: SwButton(
+                    'Try again',
+                    compact: true,
+                    expand: false,
+                    onPressed: retry,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Puts a past order back in the cart.
 class ReorderButton extends StatefulWidget {
   const ReorderButton(this.o, {super.key, this.compact = false});
@@ -532,100 +557,71 @@ class _ReasonSheetState extends State<_ReasonSheet> {
   );
 }
 
-/// Pays for the order, or says how paying went and what is coming back.
-class PaymentCard extends StatefulWidget {
+/// How paying for the order stands and what is coming back. Paying itself is
+/// done on [PaymentScreen].
+class PaymentCard extends StatelessWidget {
   const PaymentCard(this.o, this.payment, {super.key});
   final Order o;
   final Payment payment;
 
   @override
-  State<PaymentCard> createState() => _PaymentCardState();
-}
-
-class _PaymentCardState extends State<PaymentCard> {
-  late final TextEditingController _phone;
-  late Network _network;
-  bool _busy = false;
-  String? _error;
-
-  /// Moves the time left on.
-  Timer? _clock;
-
-  bool get _open =>
-      widget.payment.status == 'pending' &&
-      widget.o.status == OrderStatus.awaitingPayment;
-
-  @override
-  void initState() {
-    super.initState();
-    final own = context.act.phone;
-    final last = widget.payment.last;
-    // A last try from another number is never swapped for the account's own.
-    final other = last != null && !own.replaceAll(' ', '').endsWith(last.last4);
-    _phone = TextEditingController(text: other ? '' : own);
-    _network = last?.network ?? Network.ofPhone(own);
-    _tick();
-  }
-
-  @override
-  void didUpdateWidget(PaymentCard old) {
-    super.didUpdateWidget(old);
-    _tick();
-  }
-
-  void _tick() {
-    if (!_open) {
-      _clock?.cancel();
-      _clock = null;
-    } else {
-      _clock ??= Timer.periodic(
-        const Duration(seconds: 1),
-        (_) => setState(() {}),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _clock?.cancel();
-    _phone.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pay() async {
-    final phone = _phone.text.trim();
-    if (phone.isEmpty) {
-      setState(() => _error = 'Enter the number to pay from');
-      return;
-    }
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    String? error;
-    try {
-      await context.act.payOrder(widget.o, _network, phone);
-    } catch (e) {
-      error = apiErrorText(e);
-    }
-    if (mounted) {
-      setState(() {
-        _busy = false;
-        _error = error;
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final p = widget.payment;
-    final last = p.last;
+    final p = payment, last = payment.last;
+    final open =
+        p.status == 'pending' && o.status == OrderStatus.awaitingPayment;
+    final waiting = open && last?.status == 'processing';
+    final payable =
+        open && p.canPay && p.expiresAt.isAfter(DateTime.now()) && !waiting;
+    // Minutes away, so the day goes without saying.
+    final by = timeLabel(p.expiresAt).split(', ').last;
+    final (title, body) = switch (p.status) {
+      'paid' => (
+        'Paid ${mk(p.amount)}',
+        last == null
+            ? 'With mobile money'
+            : 'With ${last.network.label}, number ending ${last.last4}',
+      ),
+      'verifying' => (
+        'We’re checking your payment',
+        'Your mobile money network hasn’t confirmed it yet. Don’t pay again: the order goes on by itself, or your money comes back.',
+      ),
+      _ when waiting => (
+        'Check your phone',
+        'Approve ${mk(p.amount)} on the number ending ${last!.last4}.',
+      ),
+      _ when payable => (
+        'Pay ${mk(p.amount)}',
+        last?.status == 'failed'
+            ? 'The last try didn’t go through. Try again before $by.'
+            : 'Pay before $by and the restaurant gets your order.',
+      ),
+      _ when open => (
+        'Not paid',
+        'The time to pay has run out. We’re closing this order.',
+      ),
+      _ => (
+        'Not paid',
+        p.comesBack
+            ? 'Money arrived for this order after it closed. It goes back to you.'
+            : 'This order was closed before it was paid.',
+      ),
+    };
     return SwCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_open) ..._toPay(p, last) else ..._after(p, last),
+          Text(title, style: T.heading.fig),
+          const SizedBox(height: 4),
+          Text(body, style: T.small.fig),
+          if (waiting || payable) ...[
+            const SizedBox(height: 14),
+            SwButton(
+              waiting ? 'Show payment' : 'Pay now',
+              kind: waiting ? BtnKind.secondary : BtnKind.primary,
+              onPressed: () =>
+                  go(context, PaymentScreen(reference: o.reference)),
+            ),
+          ],
           for (final r in p.refunds) ...[
             const Hairline(vertical: 12),
             Text('Refund of ${mk(r.amount)}', style: T.label.fig),
@@ -641,91 +637,6 @@ class _PaymentCardState extends State<PaymentCard> {
       ),
     );
   }
-
-  List<Widget> _toPay(Payment p, Charge? last) {
-    final left = p.expiresAt.difference(DateTime.now()).inSeconds;
-    final inTime = left > 0;
-    final waiting = last?.status == 'processing';
-    return [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              waiting ? 'Check your phone' : 'Pay ${mk(p.amount)}',
-              style: T.heading.fig,
-            ),
-          ),
-          if (inTime)
-            Text(
-              '${left ~/ 60}:${two(left % 60)}',
-              semanticsLabel: '${left ~/ 60 + 1} minutes left to pay',
-              style: T.heading.fig,
-            ),
-        ],
-      ),
-      const SizedBox(height: 4),
-      Text(
-        waiting
-            ? 'Enter your PIN in the ${last!.network.label} message on the number ending ${last.last4}. This page changes by itself when it’s paid.'
-            : inTime
-            ? 'The restaurant gets your order once it’s paid.'
-            : 'The time to pay has run out. We’re closing this order.',
-        style: T.small,
-      ),
-      if (p.canPay && inTime) ...[
-        if (last?.status == 'failed') ...[
-          const SizedBox(height: 8),
-          Text(
-            'The payment from the number ending ${last!.last4} didn’t go through. You can try again.',
-            style: T.small.tint(Sw.danger),
-          ),
-        ],
-        const SizedBox(height: 12),
-        SwField(
-          controller: _phone,
-          hint: 'Number to pay from',
-          icon: Icons.phone_iphone_rounded,
-          keyboardType: TextInputType.phone,
-          inputFormatters: [LengthLimitingTextInputFormatter(32)],
-          onChanged: (v) => setState(() => _network = Network.ofPhone(v)),
-        ),
-        const SizedBox(height: 4),
-        for (final n in Network.values)
-          OptionRow(
-            title: n.label,
-            selected: n == _network,
-            onTap: () => setState(() => _network = n),
-          ),
-        if (_error != null) ...[
-          Text(_error!, style: T.small.tint(Sw.danger)),
-          const SizedBox(height: 8),
-        ],
-        const SizedBox(height: 4),
-        SwButton('Pay now', loading: _busy, onPressed: _pay),
-      ],
-    ];
-  }
-
-  List<Widget> _after(Payment p, Charge? last) => [
-    Text(switch (p.status) {
-      'paid' => 'Paid ${mk(p.amount)}',
-      'verifying' => 'We’re checking your payment',
-      _ => 'Not paid',
-    }, style: T.heading.fig),
-    const SizedBox(height: 4),
-    Text(switch (p.status) {
-      'paid' =>
-        last == null
-            ? 'With mobile money'
-            : 'With ${last.network.label}, number ending ${last.last4}',
-      'verifying' =>
-        'Your mobile money network hasn’t confirmed it yet. Don’t pay again: the order goes on by itself, or your money comes back.',
-      _ when const {'to_be_refunded', 'under_review'}.contains(last?.status) =>
-        'Money arrived for this order after it closed. It goes back to you.',
-      _ => 'This order was closed before it was paid.',
-    }, style: T.small),
-  ];
 }
 
 /// The order's state on an orange card: what is happening, since when, and a

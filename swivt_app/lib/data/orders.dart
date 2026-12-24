@@ -120,6 +120,10 @@ class Payment {
   final List<Refund> refunds;
 
   Charge? get last => charges.lastOrNull;
+
+  /// Money that came too late to be used and is returned.
+  bool get comesBack =>
+      const {'to_be_refunded', 'under_review'}.contains(last?.status);
 }
 
 /// What only the order's own page needs.
