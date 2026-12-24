@@ -51,6 +51,13 @@ flutter run
 - Checkout and paying send an `Idempotency-Key`. Use `Attempt` (`api.dart`): it
   keeps the key when no answer came, so trying again can't order or charge
   twice. `expected_total_minor` only confirms the price that was shown.
+- Placing an order turns the cart into the order, so the cart is empty from then
+  on. A mobile money order is placed before it is paid, and waits as
+  `awaitingPayment`.
+- The local payment provider is a pretend one that never answers by itself, so a
+  payment started there stays unpaid until it is settled by hand.
+- Never run the API's own tests (`php artisan test`, `composer test`) against a
+  local database in use: they empty it.
 - Nothing is pushed. Screens that follow an order ask again with `Repeat`
   (`lib/widgets/repeat.dart`).
 - The API doesn't say whether online payment is on. Checkout offers it and falls
@@ -68,6 +75,9 @@ flutter run
 - Real, from the API: accounts, saved addresses, the cart, restaurants, opening
   hours, menus, cuisines, delivery quotes, order times, checkout, orders and
   mobile money payments. Nothing about an order is simulated.
+- The API doesn't mark popular dishes. `popular` comes from the bundled menu by
+  name, so Quick picks (`QuickPicks`) never shows a dish that isn't bundled.
+- "All restaurants" on Home lists restaurants only, as the web does.
 - `lib/data/orders.dart`: `Order`, its statuses, payment and refunds.
 - Paying is `PaymentScreen` (`lib/screens/payment.dart`), laid out like
   evens_app's bank transfer screen. Open it with `goPay`, which puts the order's
