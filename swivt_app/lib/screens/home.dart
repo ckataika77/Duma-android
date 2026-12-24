@@ -509,10 +509,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   RestaurantGrid(
                     list,
                     dishFor: dishFor,
-                    // Dishes from the same kitchens fill the rest.
-                    dishes: !searching && _category == null
-                        ? dishesFrom(list, count: 12 - list.length)
-                        : const [],
                     keyPrefix: '${_category}_${_filters.sort}_',
                   ),
                 ],

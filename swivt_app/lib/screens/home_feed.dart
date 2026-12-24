@@ -336,48 +336,6 @@ class QuickPicks extends StatelessWidget {
   Widget build(BuildContext context) => PopularRow(picks());
 }
 
-/// Up to [count] dishes from [kitchens] that are open, taking turns between
-/// them with each one's popular dishes first. Skips what [QuickPicks] already
-/// shows, and repeats a photo only when there is nothing else left.
-List<MenuItem> dishesFrom(List<Restaurant> kitchens, {required int count}) {
-  final shown = {for (final m in QuickPicks.picks()) m.id};
-  final left = [
-    for (final r in kitchens)
-      if (r.open)
-        [
-          for (final popular in [true, false])
-            for (final m in menu)
-              if (m.restaurantId == r.id &&
-                  m.popular == popular &&
-                  m.available &&
-                  !shown.contains(m.id))
-                m,
-        ],
-  ];
-  // By kind and seed, as each upload has its own link even for one picture.
-  String photo(MenuItem m) => foodPhoto(m.kind, m.seed);
-  final photos = <String>{};
-  final out = <MenuItem>[];
-  for (final repeats in [false, true]) {
-    var added = true;
-    while (added) {
-      added = false;
-      for (final dishes in left) {
-        if (out.length >= count) return out;
-        final i = dishes.indexWhere(
-          (m) => repeats || !photos.contains(photo(m)),
-        );
-        if (i < 0) continue;
-        final m = dishes.removeAt(i);
-        photos.add(photo(m));
-        out.add(m);
-        added = true;
-      }
-    }
-  }
-  return out;
-}
-
 /// Dishes in a sideways row; tap one to choose options and add it.
 class DishRow extends StatelessWidget {
   const DishRow(
@@ -947,13 +905,11 @@ class RestaurantGrid extends StatelessWidget {
     this.list, {
     super.key,
     this.dishFor = const {},
-    this.dishes = const [],
     this.keyPrefix = '',
     this.inset = Sw.pad,
   });
   final List<Restaurant> list;
   final Map<String, MenuItem> dishFor;
-  final List<MenuItem> dishes;
   final String keyPrefix;
 
   /// Side padding; 0 inside an already padded page.
@@ -961,7 +917,7 @@ class RestaurantGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final count = list.length + dishes.length;
+    final count = list.length;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: inset),
       child: Column(
@@ -990,14 +946,6 @@ class RestaurantGrid extends StatelessWidget {
   }
 
   Widget _tile(int i) {
-    if (i >= list.length) {
-      final m = dishes[i - list.length];
-      return FadeRise(
-        key: ValueKey('${keyPrefix}dish_${m.id}'),
-        index: i,
-        child: DishTile(m),
-      );
-    }
     final r = list[i];
     return FadeRise(
       key: ValueKey('$keyPrefix${r.id}'),
@@ -1137,122 +1085,6 @@ class RestaurantTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A dish in half the width, shaped like [RestaurantTile]: photo with the
-/// kitchen's logo, name, price and where it's from. Tap to add it.
-class DishTile extends StatelessWidget {
-  const DishTile(this.m, {super.key});
-  final MenuItem m;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = restaurantById(m.restaurantId);
-    final qty = context.store.qtyOf(m.id);
-    return Semantics(
-      button: true,
-      label: [
-        m.name,
-        mk(m.price),
-        if (m.dealPercent > 0) '${m.dealPercent}% off',
-        'from ${r.name}',
-        if (qty > 0) '$qty in cart',
-      ].join(', '),
-      excludeSemantics: true,
-      onTap: () => openItemSheet(context, m),
-      child: PressScale(
-        child: Material(
-          color: Sw.surface1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Sw.rCard - 4),
-            side: BorderSide(color: Sw.line),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => openItemSheet(context, m),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Stack(
-                  children: [
-                    PlateArt(
-                      kind: m.kind,
-                      image: m.image,
-                      seed: m.seed,
-                      height: 116,
-                    ),
-                    Positioned(
-                      left: 8,
-                      bottom: 8,
-                      child: KitchenLogo(r, size: 34, ring: 2),
-                    ),
-                    if (m.dealPercent > 0)
-                      Positioned(
-                        left: 8,
-                        top: 8,
-                        child: _Tag('${m.dealPercent}% off'),
-                      ),
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: const BoxDecoration(
-                          color: Sw.accent,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: qty > 0
-                            ? Text(
-                                '$qty',
-                                style: T.label.fig.copyWith(
-                                  fontSize: 14,
-                                  color: Sw.onAccent,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.add_rounded,
-                                size: 20,
-                                color: Sw.onAccent,
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        m.name,
-                        style: T.label.copyWith(fontSize: 14),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        mk(m.price),
-                        style: T.meta.fig.medium.tint(Sw.accentInk),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'From ${r.name}',
-                        style: T.meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
                     ],
                   ),
                 ),
