@@ -206,14 +206,16 @@ class SwButton extends StatelessWidget {
                 const SizedBox(width: 8),
               ],
               Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: T.label.fig.copyWith(
-                    color: fg,
-                    fontSize: fs,
-                    letterSpacing: -0.1,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: T.label.fig.copyWith(
+                      color: fg,
+                      fontSize: fs,
+                      letterSpacing: -0.1,
+                    ),
                   ),
                 ),
               ),
@@ -1515,7 +1517,7 @@ Future<bool?> chooseAction(
           Row(
             children: [
               Expanded(
-                flex: 5,
+                flex: 2,
                 child: SwButton(
                   cancelLabel,
                   kind: BtnKind.secondary,
@@ -1524,7 +1526,7 @@ Future<bool?> chooseAction(
               ),
               const SizedBox(width: 10),
               Expanded(
-                flex: 9,
+                flex: 3,
                 child: SwButton(
                   confirmLabel,
                   icon: icon,

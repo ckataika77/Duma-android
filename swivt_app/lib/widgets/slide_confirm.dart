@@ -200,11 +200,14 @@ class _SlideToConfirmState extends State<SlideToConfirm>
                               padding: const EdgeInsets.symmetric(
                                 horizontal: _thumb + 16,
                               ),
-                              child: Text(
-                                widget.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: T.label.tint(Sw.onAccent),
+                              // Shrinks rather than cutting off the price.
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  widget.label,
+                                  maxLines: 1,
+                                  style: T.label.tint(Sw.onAccent),
+                                ),
                               ),
                             ),
                           ),
