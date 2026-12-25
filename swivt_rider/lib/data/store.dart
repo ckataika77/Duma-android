@@ -550,7 +550,7 @@ class RiderStore extends ChangeNotifier {
         application = Application.approved;
         _notify(
           'You\'re approved',
-          'Welcome to Swivt. Go online to get orders',
+          'Welcome to DumaBuy. Go online to get orders',
           Icons.verified_outlined,
         );
         changed = true;

@@ -48,7 +48,7 @@ class _JobScreenState extends State<JobScreen> {
             Text('Call $who', style: T.heading),
             const SizedBox(height: 8),
             Text(
-              'Calls go through Swivt, so neither of you sees the other\'s number. Calls are free for riders.',
+              'Calls go through DumaBuy, so neither of you sees the other\'s number. Calls are free for riders.',
               style: T.body,
             ),
             const SizedBox(height: 20),
@@ -733,7 +733,7 @@ class _ScanScreenState extends State<ScanScreen> {
       if (raw == null) continue;
       final code = _codeIn(raw);
       final err = code == null
-          ? 'That isn\'t a Swivt delivery code'
+          ? 'That isn\'t a DumaBuy delivery code'
           : context.act.verify(code);
       if (err == null) {
         setState(() => _found = true);
@@ -884,7 +884,7 @@ class _CameraProblem extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 denied
-                    ? 'Allow camera access for Swivt Rider in Settings, or enter the 4-digit code'
+                    ? 'Allow camera access for DumaBuy Rider in Settings, or enter the 4-digit code'
                     : 'Enter the 4-digit code instead',
                 style: T.small,
                 textAlign: TextAlign.center,

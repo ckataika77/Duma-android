@@ -36,7 +36,7 @@ class HomeScreen extends StatelessWidget {
         context,
         title: 'Allow location while online?',
         body:
-            'Swivt sends you orders near you and shows customers where their food is. Your location is only shared while you\'re online.',
+            'DumaBuy sends you orders near you and shows customers where their food is. Your location is only shared while you\'re online.',
         confirmLabel: 'Allow',
         cancelLabel: 'Not now',
       );

@@ -49,7 +49,7 @@ class ShellScreenState extends State<ShellScreen> {
     final s = context.act;
     final leave = await confirmAction(
       context,
-      title: 'Leave Swivt Rider?',
+      title: 'Leave DumaBuy Rider?',
       body: s.job != null
           ? 'You have a job in progress. It stays open, but keep the app handy so the customer can reach you.'
           : s.online

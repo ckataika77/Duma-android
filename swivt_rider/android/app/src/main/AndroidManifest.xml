@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA" />
     <application
-        android:label="Swivt Rider"
+        android:label="DumaBuy Rider"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

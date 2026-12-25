@@ -7,24 +7,19 @@ import 'package:flutter/services.dart';
 import '../theme/theme.dart';
 import '../utils/format.dart';
 
-/// The Swivt wordmark, from the brand files. White on dark surfaces.
+/// The DumaBuy logo, from the brand files: "Buy" is black on light surfaces
+/// and white on dark ones.
 class SwLogo extends StatelessWidget {
-  const SwLogo({super.key, this.height = 28, this.orange = false});
+  const SwLogo({super.key, this.height = 28});
   final double height;
-  final bool orange;
   @override
   Widget build(BuildContext context) {
-    final logo = Image.asset(
-      orange ? 'assets/brand/swivt_orange.png' : 'assets/brand/swivt_white.png',
+    return Image.asset(
+      Sw.isDark
+          ? 'assets/brand/dumabuy_dark.png'
+          : 'assets/brand/dumabuy_light.png',
       height: height,
-      semanticLabel: 'Swivt',
-    );
-    // The wordmark is drawn white for dark mode; on the light canvas it
-    // takes the theme's text colour, keeping its shape and alpha.
-    if (orange || Sw.isDark) return logo;
-    return ColorFiltered(
-      colorFilter: ColorFilter.mode(Sw.text, BlendMode.srcIn),
-      child: logo,
+      semanticLabel: 'DumaBuy',
     );
   }
 }

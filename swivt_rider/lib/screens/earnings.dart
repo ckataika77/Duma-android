@@ -170,7 +170,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
             Text(
               s.overCashLimit
                   ? 'Over the limit: no cash orders until you deposit'
-                  : 'Cash you collected from customers. It belongs to Swivt until you deposit it',
+                  : 'Cash you collected from customers. It belongs to DumaBuy until you deposit it',
               style: T.meta,
             ),
             const SizedBox(height: 16),
@@ -295,7 +295,7 @@ class _MoneySheetState extends State<_MoneySheet> {
         const SizedBox(height: 4),
         Text(
           widget.deposit
-              ? 'Send the cash you collected to Swivt from your mobile money'
+              ? 'Send the cash you collected to DumaBuy from your mobile money'
               : 'Arrives in a few minutes',
           style: T.meta,
         ),

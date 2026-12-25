@@ -271,7 +271,7 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 16),
         Center(
           child: Text(
-            'Swivt Rider 1.0.0 · UI preview with demo data',
+            'DumaBuy Rider 1.0.0 · UI preview with demo data',
             style: T.meta,
           ),
         ),
@@ -566,13 +566,13 @@ class RulesScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Draft placeholder. Final rules come from Swivt operations.',
+                          'Draft placeholder. Final rules come from DumaBuy operations.',
                           style: T.meta,
                         ),
                         const SizedBox(height: 20),
                         section(
                           'Cash',
-                          'Cash you collect belongs to Swivt until you deposit it. Over ${mk(Rules.cashLimit)} you get no cash orders until you deposit.',
+                          'Cash you collect belongs to DumaBuy until you deposit it. Over ${mk(Rules.cashLimit)} you get no cash orders until you deposit.',
                         ),
                         section(
                           'Handover',

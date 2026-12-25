@@ -41,7 +41,7 @@ class _SwivtLoaderState extends State<SwivtLoader>
   @override
   Widget build(BuildContext context) {
     final h = widget.height;
-    final w = h * 1076 / 280; // the logo's aspect
+    final w = h * 575 / 168; // the logo's aspect
     final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (reduced) {
       return Column(

@@ -20,7 +20,7 @@ class SwivtRiderApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return StoreScope(
       store: store,
-      child: const _ThemedApp(title: 'Swivt Rider', home: SplashScreen()),
+      child: const _ThemedApp(title: 'DumaBuy Rider', home: SplashScreen()),
     );
   }
 }
