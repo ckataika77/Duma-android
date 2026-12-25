@@ -624,8 +624,7 @@ class PaymentCard extends StatelessWidget {
     final open =
         p.status == 'pending' && o.status == OrderStatus.awaitingPayment;
     final waiting = open && last?.status == 'processing';
-    final payable =
-        open && p.canPay && p.expiresAt.isAfter(DateTime.now()) && !waiting;
+    final payable = open && p.canPay && !waiting;
     // Minutes away, so the day goes without saying.
     final by = timeLabel(p.expiresAt).split(', ').last;
     final (title, body) = switch (p.status) {

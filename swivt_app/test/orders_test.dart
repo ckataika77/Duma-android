@@ -401,6 +401,7 @@ void main() {
     final p = o['payment'] as Json;
     s.placed.add(o);
     p['expires_at'] = '2020-01-01T00:00:00Z';
+    p['can_pay'] = false;
     await show(tester, const PaymentScreen(reference: 'REF1'));
     expect(find.text('The time to pay has run out'), findsOneWidget);
     expect(find.text('Pay now'), findsNothing);
@@ -413,6 +414,30 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await settle(tester);
     expect(find.text('This order is closed'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a phone whose clock is ahead can still pay', (tester) async {
+    final o = order(online: true, status: 'awaiting_payment');
+    // Past on this phone, while the API still takes the payment.
+    (o['payment'] as Json)['expires_at'] = '2020-01-01T00:00:00Z';
+    s.placed.add(o);
+    await show(tester, const OrderScreen(reference: 'REF1'));
+    await tester.tap(find.text('Pay now'));
+    await settle(tester);
+    expect(find.text('The time to pay has run out'), findsNothing);
+    expect(find.text('Time left to pay'), findsNothing);
+
+    // Leaving still says the order isn't paid.
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Pay later'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+
+    await tester.tap(find.text('Pay now'));
+    await settle(tester);
+    expect(find.text('Check your phone'), findsOneWidget);
     await close(tester);
   });
 

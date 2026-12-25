@@ -193,7 +193,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
         'waiting',
         _waiting(p, p.last!, left),
       ),
-      _ when open && p.canPay && left > 0 => ('form', _form(o, p, left)),
+      // The API decides this, since the phone's clock may be wrong.
+      _ when open && p.canPay => ('form', _form(o, p, left)),
       _ when open => (
         'late',
         _message(
@@ -214,7 +215,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       ),
     };
     return PopScope(
-      canPop: !_changing && !(open && left > 0),
+      canPop: !_changing && !(open && (p.canPay || left > 0)),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _onBack(o);
       },
@@ -299,8 +300,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
     ],
     const SizedBox(height: 16),
     SwButton('Pay now', loading: _busy, onPressed: () => _pay(o)),
-    const SizedBox(height: 16),
-    _Notice(icon: Icons.schedule_rounded, text: 'Time left to pay', left: left),
+    if (left > 0) ...[
+      const SizedBox(height: 16),
+      _Notice(
+        icon: Icons.schedule_rounded,
+        text: 'Time left to pay',
+        left: left,
+      ),
+    ],
   ];
 
   List<Widget> _waiting(Payment p, Charge c, int left) => [
