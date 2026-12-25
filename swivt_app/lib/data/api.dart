@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
+import 'package:flutter/foundation.dart' show debugPrint;
 
 /// Where the Duma API lives: the server on this computer, for now. A phone on
 /// USB reaches it after `adb reverse tcp:8000 tcp:8000`. A build for real users
@@ -145,9 +148,14 @@ class Attempt {
 }
 
 /// What to tell the customer when a request fails.
-String apiErrorText(Object error) => error is ApiException
-    ? error.message
-    : 'Can\'t reach DumaBuy. Check your connection and try again';
+String apiErrorText(Object error) {
+  if (error is ApiException) return error.message;
+  if (error is IOException || error is TimeoutException) {
+    return 'Can\'t reach DumaBuy. Check your connection and try again';
+  }
+  debugPrint('Unexpected error: $error');
+  return 'Something went wrong. Please try again';
+}
 
 /// A development server names itself `localhost` in picture links, which a
 /// phone can't always reach; those are pointed at [apiUrl] instead.

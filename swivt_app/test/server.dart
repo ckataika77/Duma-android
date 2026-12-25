@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:swivt_app/data/api.dart';
 import 'package:swivt_app/data/catalog.dart';
 import 'package:swivt_app/data/models.dart';
@@ -28,7 +30,7 @@ class CartServer extends AppStore {
     final at = path.split('?').first;
     sent.add('$method $at');
     await Future<void>.delayed(const Duration(milliseconds: 1));
-    if (offline) throw Exception('offline');
+    if (offline) throw const SocketException('offline');
     final fail = failure;
     if (fail != null && method != 'GET') {
       failure = null;
@@ -123,7 +125,7 @@ class CartServer extends AppStore {
     final reply = _done[key] ??= act();
     if (loseAnswer) {
       loseAnswer = false;
-      throw Exception('no answer');
+      throw const SocketException('no answer');
     }
     return reply;
   }

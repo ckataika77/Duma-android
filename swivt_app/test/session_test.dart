@@ -2,6 +2,7 @@
 // account, so it only runs against a server you name:
 //   flutter test test/session_test.dart --dart-define=SESSION_TEST=true
 //     --dart-define=API_URL=http://127.0.0.1:8001
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,18 @@ void main() {
     );
     expect(
       ApiException.fromBody(502, '<html>').message,
+      'Something went wrong. Please try again',
+    );
+  });
+
+  test('only a failed connection is called one', () {
+    const unreachable =
+        'Can\'t reach DumaBuy. Check your connection and try again';
+    expect(apiErrorText(const SocketException('refused')), unreachable);
+    expect(apiErrorText(TimeoutException('slow')), unreachable);
+    expect(apiErrorText(const ApiException(404, 'Gone.')), 'Gone.');
+    expect(
+      apiErrorText(StateError('a mistake in the app')),
       'Something went wrong. Please try again',
     );
   });
